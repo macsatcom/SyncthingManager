@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Overview · SyncthingManager{% endblock %}
+{% block content %}
+<header class="page-head"><h1>Overview</h1></header>
+<section id="instances" hx-get="/overview/instances" hx-trigger="load, refresh from:body" hx-swap="innerHTML"></section>
+<h2>Mesh</h2>
+<div id="mesh" class="card"></div>
+<h2>Folders</h2>
+<section id="folders" hx-get="/overview/folders" hx-trigger="load, refresh from:body" hx-swap="innerHTML"></section>
+<script src="/static/cytoscape.min.js"></script>
+<script>
+(function(){
+  var cy = cytoscape({container: document.getElementById('mesh'), elements: [],
+    style: [
+      {selector:'node',style:{label:'data(name)','background-color':'#2f6fdb',color:'#888','font-size':12,'text-valign':'bottom','text-margin-y':4}},
+      {selector:'node[!managed]',style:{'background-color':'#bbb','border-width':2,'border-style':'dashed','border-color':'#888'}},
+      {selector:'node[?managed][!online]',style:{'background-color':'#b3392f'}},
+      {selector:'edge',style:{width:2,'line-style':'dashed','line-color':'#aaa'}},
+      {selector:'edge[?connected]',style:{'line-style':'solid','line-color':'#2d8a4e'}}]});
+  async function load(){
+    var m = await (await fetch('/overview/mesh.json')).json(), changed = false, keep = {};
+    m.nodes.forEach(function(n){
+      keep[n.device_id] = 1;
+      var e = cy.getElementById(n.device_id);
+      if (e.empty()) { cy.add({data: Object.assign({id: n.device_id}, n)}); changed = true; } else e.data(n);
+    });
+    m.edges.forEach(function(x){
+      var id = x.a + '|' + x.b, e = cy.getElementById(id);
+      if (e.empty()) { cy.add({data: {id: id, source: x.a, target: x.b, connected: x.connected}}); changed = true; }
+      else e.data('connected', x.connected);
+    });
+    cy.nodes().forEach(function(n){ if (!keep[n.id()]) { cy.remove(n); changed = true; } });
+    if (changed) cy.layout({name: 'circle', animate: false}).run();
+  }
+  load();
+  var t;
+  function refresh(){ clearTimeout(t); t = setTimeout(function(){ htmx.trigger(document.body, 'refresh'); load(); }, 1000); }
+  var es = new EventSource('/events/stream');
+  ['state','ConfigSaved','FolderSummary','DeviceConnected','DeviceDisconnected','PendingDevicesChanged','PendingFoldersChanged']
+    .forEach(function(k){ es.addEventListener(k, refresh); });
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,18 @@
+{% if error %}<p class="err">{{ error }}</p>{% endif %}
+{% if not rows %}<p class="muted">No instances yet. <a href="/instances/new">Add one</a>.</p>{% endif %}
+<div class="cards">
+{% for r in rows %}{% set st = r.st %}
+  <div class="card inst">
+    <div class="row between"><strong>{{ r.inst.name }}</strong>
+      {% if st and st.online %}<span class="pill ok">online</span>{% else %}<span class="pill bad">down</span>{% endif %}</div>
+    <div class="muted small">{{ st.version if st and st.version else "–" }}
+      · {% if st and st.uptime is not none %}{{ st.uptime // 3600 }}h {{ (st.uptime % 3600) // 60 }}m{% else %}–{% endif %}</div>
+    {% if st and st.error %}<div class="small err">{{ st.error }}</div>{% endif %}
+    {% if st and st.restart_required %}
+    <div class="row"><span class="pill warn">restart required</span>
+      <button class="btn" hx-post="/instances/{{ r.inst.id }}/restart" hx-target="#instances" hx-swap="innerHTML"
+              hx-confirm="Restart {{ r.inst.name }}?">Restart</button></div>
+    {% endif %}
+  </div>
+{% endfor %}
+</div>

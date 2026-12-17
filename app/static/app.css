@@ -28,3 +28,11 @@ input:not([type=checkbox]){padding:.45rem .6rem;border:1px solid var(--line);bor
 input:focus-visible,.btn:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .row{display:flex;gap:.5rem;flex-wrap:wrap}
 @media (max-width:700px){body{flex-direction:column}.side{width:auto;flex-direction:row;flex-wrap:wrap}}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:.8rem;margin-bottom:1rem}
+.card.inst{display:flex;flex-direction:column;gap:.4rem}
+.row.between{justify-content:space-between;align-items:center}
+h2{font-size:1.1rem;margin:1.5rem 0 .6rem}
+#mesh{height:340px;padding:0}
+.pill.warn{background:#fff3d6;color:#8a6100}
+.pill.st-idle{background:var(--okbg);color:var(--ok)}.pill.st-syncing,.pill.st-scanning,.pill.st-sync-preparing,.pill.st-scan-waiting{background:#e3ecfb;color:var(--accent)}.pill.st-error{background:var(--badbg);color:var(--bad)}
+.matrix td,.matrix th{text-align:center}.matrix td:first-child,.matrix th:first-child{text-align:left}

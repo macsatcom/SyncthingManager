@@ -94,8 +94,8 @@ def test_edit_restarts_listener_and_delete_stops(client, started):
     assert started["stop"] == [iid]
 
 
-def test_root_redirects(client):
-    assert client.get("/").headers["location"] == "/instances"
+def test_root_is_overview(client):
+    assert client.get("/").status_code == 200
 
 
 @respx.mock
