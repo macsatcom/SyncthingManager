@@ -33,6 +33,13 @@ def _lines(s: str) -> list[str]:
     return [x.strip() for x in (s or "").splitlines() if x.strip()]
 
 
+def _raw_lines(s: str) -> list[str]:
+    lines = (s or "").replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    if lines and lines[-1] == "":
+        lines.pop()
+    return lines
+
+
 def _int(form, key: str, default):
     v = (form.get(key) or "").strip()
     if v == "":
@@ -86,21 +93,29 @@ def apply_folder_form(old: dict, form, my_id: str | None) -> dict:
         if k in form:
             new[k] = form[k]
     new["paused"] = "paused" in form
-    wanted = set(form.getlist("devices"))
-    existing = {d["deviceID"]: d for d in old.get("devices", [])}
-    devs = [d for d in old.get("devices", []) if d["deviceID"] == my_id or d["deviceID"] in wanted]
-    devs += [{"deviceID": i} for i in form.getlist("devices") if i not in existing]
+    wanted = form.getlist("devices")
+    offered = set(form.getlist("share_candidates"))
+    existing = {d["deviceID"] for d in old.get("devices", [])}
+    devs = [d for d in old.get("devices", []) if d["deviceID"] not in offered or d["deviceID"] in wanted]
+    devs += [{"deviceID": i} for i in dict.fromkeys(wanted) if i not in existing]
     new["devices"] = devs
     v = copy.deepcopy(old.get("versioning") or {})
-    if "v_type" in form:
+    if "v_type" in form and form["v_type"] != v.get("type", ""):
         v["type"] = form["v_type"]
-        v["params"] = {}
-        for line in _lines(form.get("v_params", "")):
+    if "v_params" in form:
+        params = {}
+        for line in _lines(form["v_params"]):
             if "=" not in line:
                 raise FormError(f"Versioning param '{line}' must be key=value")
             pk, pv = line.split("=", 1)
-            v["params"][pk.strip()] = pv.strip()
-        v["cleanupIntervalS"] = _int(form, "v_cleanup", v.get("cleanupIntervalS", 0))
+            params[pk.strip()] = pv.strip()
+        if params != (v.get("params") or {}):
+            v["params"] = params
+    if "v_cleanup" in form:
+        c = _int(form, "v_cleanup", None)
+        if c is not None and c != v.get("cleanupIntervalS", 0):
+            v["cleanupIntervalS"] = c
+    if v != (old.get("versioning") or {}):
         new["versioning"] = v
     _apply_advanced(new, form, FOLDER_COVERED)
     return new
@@ -215,11 +230,13 @@ async def _plan(request: Request, iid: int, kind: str, key: str):
     l, old = await _fetch(request, iid, kind, key)
     old_ign = new_ign = None
     if kind == "folder":
+        if not l.state.my_id:
+            raise FormError("This instance's device ID is not known yet (is it online?); refusing to edit folder sharing.")
         new = apply_folder_form(old, form, l.state.my_id)
         if "ignores" in form:
             old_ign = await _ignores(l.client, key)
             if old_ign is not None:
-                new_ign = _lines(form["ignores"])
+                new_ign = _raw_lines(form["ignores"])
     else:
         new = apply_device_form(old, form)
     rows = diff(old, new)

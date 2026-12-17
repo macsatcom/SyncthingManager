@@ -73,7 +73,7 @@ def env(tmp_path):
 
 def base_form():
     return {"label": "Docs", "path": "/data/docs", "type": "sendreceive", "devices": [B],
-            "v_type": "", "v_params": "", "v_cleanup": "3600", "ignores": "*.tmp",
+            "share_candidates": [B, C], "v_type": "", "v_params": "", "v_cleanup": "3600", "ignores": "*.tmp",
             "_adv": ["rescanIntervalS", "fsWatcherEnabled", "ignorePerms"],
             "adv__rescanIntervalS": "3600", "adv__fsWatcherEnabled": "on"}
 
@@ -161,3 +161,37 @@ def test_instance_page_links(env):
     c, fc, iid = env
     t = c.get(f"/i/{iid}").text
     assert f"/i/{iid}/folders/f1" in t and f"/i/{iid}/devices/{B}" in t
+
+
+def test_my_id_unknown_refused_and_nothing_written(env):
+    c, fc, iid = env
+    c.app.state.listeners[iid].state.my_id = None
+    for ep in ("preview", "apply"):
+        r = c.post(f"/i/{iid}/folders/f1/{ep}", data=base_form() | {"label": "X"})
+        assert r.status_code == 422 and "not known" in r.text
+    assert fc.calls == []
+
+
+def test_unoffered_devices_preserved(env):
+    c, fc, iid = env
+    fc.folder["devices"].append({"deviceID": "ZZZ-9", "introducedBy": "q"})
+    c.post(f"/i/{iid}/folders/f1/apply", data=base_form() | {"devices": []})
+    body = [x for x in fc.calls if x[0] == "PUT"][0][2]
+    assert body["devices"] == [{"deviceID": ME}, {"deviceID": "ZZZ-9", "introducedBy": "q"}]
+
+
+def test_ignores_blank_lines_untouched_no_diff(env):
+    c, fc, iid = env
+    fc.ignores = ["// c", "", "  indented", "*.tmp", ""]
+    raw = "// c\r\n\r\n  indented\r\n*.tmp\r\n\r\n"
+    r = c.post(f"/i/{iid}/folders/f1/preview", data=base_form() | {"ignores": raw})
+    assert "No changes" in r.text
+    r = c.post(f"/i/{iid}/folders/f1/apply", data=base_form() | {"ignores": raw})
+    assert fc.calls == []
+
+
+def test_versioning_untouched_no_diff_when_keys_absent(env):
+    c, fc, iid = env
+    fc.folder["versioning"] = {"type": ""}
+    r = c.post(f"/i/{iid}/folders/f1/preview", data=base_form() | {"v_cleanup": "0"})
+    assert "No changes" in r.text

@@ -15,6 +15,7 @@
 </fieldset>
 <fieldset><legend>Sharing</legend>
   {% for c in cands %}
+  <input type="hidden" name="share_candidates" value="{{ c.id }}">
   <label class="check"><input type="checkbox" name="devices" value="{{ c.id }}" {{ 'checked' if c.checked }}> {{ c.name }}
     <span class="muted small mono">{{ c.id[:7] }}</span></label>
   {% else %}<p class="muted small">No other devices known to this instance.</p>{% endfor %}
@@ -27,7 +28,8 @@
 </fieldset>
 {% if ignores is not none %}
 <fieldset><legend>Ignores</legend>
-  <label>Patterns (one per line) <textarea name="ignores" rows="5" class="mono">{{ ignores }}</textarea></label>
+  <label>Patterns (one per line) <textarea name="ignores" rows="5" class="mono">
+{{ ignores }}</textarea></label>
 </fieldset>
 {% else %}<fieldset><legend>Ignores</legend><p class="muted small">Ignore patterns unavailable.</p></fieldset>{% endif %}
 {% include "_adv.html" %}
