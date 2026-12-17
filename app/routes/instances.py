@@ -68,7 +68,14 @@ def list_instances(request: Request):
     rows = []
     for i in request.app.state.store.list():
         l = request.app.state.listeners.get(i.id)
-        rows.append({"inst": i, "st": l.state if l else None, "short_id": _short(l.state.my_id) if l else ""})
+        st = l.state if l else None
+        folders = []
+        for f in ((st.config or {}).get("folders", []) if st else []):
+            fs = st.folder_status.get(f["id"]) or {}
+            folders.append({"id": f["id"], "label": f.get("label") or f["id"], "path": f.get("path", ""),
+                            "state": fs.get("state") or "unknown",
+                            "failed": sum(g.count for g in st.failed_items.get(f["id"], []))})
+        rows.append({"inst": i, "st": st, "short_id": _short(st.my_id) if st else "", "folders": folders})
     return templates.TemplateResponse(request, "instances.html", {"rows": rows, "active": "instances"})
 
 
@@ -127,14 +134,15 @@ def edit_form(request: Request, iid: int):
 
 
 @router.post("/instances/{iid}/edit")
-async def edit(request: Request, iid: int, f: dict = Depends(_form)):
+async def edit(request: Request, iid: int, f: dict = Depends(_form), next: str = Form("")):
     _get_or_404(request, iid)
     inst = _build(**f, id=iid)
     if not _valid_url(inst.base_url):
         return _invalid(request, inst, f"/instances/{iid}/edit")
     request.app.state.store.update(inst)
     await start_listener(request.app, inst)
-    return RedirectResponse("/instances", status_code=303)
+    dest = next if next.startswith(f"/i/{iid}") and not next.startswith("//") else "/instances"
+    return RedirectResponse(dest, status_code=303)
 
 
 @router.post("/instances/{iid}/delete")

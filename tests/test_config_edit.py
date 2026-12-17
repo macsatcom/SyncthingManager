@@ -166,8 +166,8 @@ def test_device_edit(env):
 
 def test_instance_page_links(env):
     c, fc, iid = env
-    t = c.get(f"/i/{iid}").text
-    assert f"/i/{iid}/folders/f1" in t and f"/i/{iid}/devices/{B}" in t
+    assert f"/i/{iid}/folders/f1" in c.get(f"/i/{iid}?tab=folders").text
+    assert f"/i/{iid}/devices/{B}" in c.get(f"/i/{iid}?tab=devices").text
 
 
 def test_my_id_unknown_refused_and_nothing_written(env):

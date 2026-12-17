@@ -50,3 +50,6 @@ a.plain{text-decoration:none}
 .wz-cfg label{display:flex;flex-direction:column;gap:.25rem}
 .badge.badge-err{background:var(--bad)}.badge.badge-warn{background:#e0a100}
 .issue{padding:.4rem 0;border-top:1px solid #0001}
+.tabs{display:flex;gap:1rem;border-bottom:1px solid #ccd;margin:1rem 0}
+.tabs a{padding:.4rem .2rem;text-decoration:none;border-bottom:2px solid transparent}
+.tabs a.active{border-bottom-color:var(--accent);font-weight:600}

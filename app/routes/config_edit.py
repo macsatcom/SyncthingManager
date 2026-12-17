@@ -7,6 +7,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from app.diff import diff
+from app.issues import collect_issues, count_issues
 from app.routes.instances import templates
 from app.st_client import SyncthingError
 
@@ -162,16 +163,40 @@ def _err(request: Request, e: Exception, status: int = 502):
     )
 
 
+TABS = ["overview", "folders", "devices", "settings", "connection"]
+SETTINGS_SECTIONS = [("general", "General"), ("connections", "Connections"), ("bandwidth", "Bandwidth"),
+                     ("gui", "GUI"), ("defaults-folder", "Default folder"), ("defaults-device", "Default device"),
+                     ("defaults-ignores", "Default ignores"), ("advanced", "Advanced")]
+
+
 @router.get("/i/{iid}", response_class=HTMLResponse)
-def instance_detail(request: Request, iid: int, flash: str | None = None):
+def instance_detail(request: Request, iid: int, flash: str | None = None, tab: str = "overview"):
     l = _listener(request, iid)
-    cfg = l.state.config or {}
+    inst = request.app.state.store.get(iid)
+    tab = tab if tab in TABS else "overview"
+    s = l.state
+    cfg = s.config or {}
     names = {d["deviceID"]: d.get("name") or d["deviceID"][:7] for d in cfg.get("devices", [])}
+    folders = []
+    for f in cfg.get("folders", []):
+        fs = s.folder_status.get(f["id"]) or {}
+        folders.append({
+            "id": f["id"], "label": f.get("label") or f["id"], "path": f.get("path", ""),
+            "state": fs.get("state") or "unknown", "need": fs.get("needBytes") or 0,
+            "failed": sum(g.count for g in s.failed_items.get(f["id"], [])),
+            "shared": [names.get(d["deviceID"], d["deviceID"][:7]) for d in f.get("devices", [])
+                       if d["deviceID"] != s.my_id],
+        })
+    devices = [{"id": d["deviceID"], "name": names[d["deviceID"]], "self": d["deviceID"] == s.my_id,
+                "connected": bool((s.connections.get(d["deviceID"]) or {}).get("connected")),
+                "addresses": d.get("addresses") or []} for d in cfg.get("devices", [])]
+    issues = [i for i in collect_issues([inst], {iid: s})]
+    ne, nw = count_issues(issues)
     return templates.TemplateResponse(request, "instance_detail.html", {
-        "active": "instances", "inst": request.app.state.store.get(iid), "st": l.state, "flash": flash,
-        "folders": cfg.get("folders", []),
-        "devices": [{"id": d["deviceID"], "name": names[d["deviceID"]], "self": d["deviceID"] == l.state.my_id}
-                    for d in cfg.get("devices", [])],
+        "active": "instances", "inst": inst, "st": s, "flash": flash, "tab": tab, "tabs": TABS,
+        "folders": folders, "devices": devices, "errors": ne, "warnings": nw,
+        "sections": SETTINGS_SECTIONS, "action": f"/instances/{iid}/edit",
+        "next_url": f"/i/{iid}?tab=connection", "cancel_url": f"/i/{iid}",
     })
 
 

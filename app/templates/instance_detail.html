@@ -1,20 +1,53 @@
 {% extends "base.html" %}
 {% block title %}{{ inst.name }} · SyncthingManager{% endblock %}
+{% macro size(n) %}{% if n >= 1048576 %}{{ "%.1f"|format(n / 1048576) }} MiB{% elif n >= 1024 %}{{ "%.1f"|format(n / 1024) }} KiB{% else %}{{ n }} B{% endif %}{% endmacro %}
 {% block content %}
 <header class="page-head"><h1>{{ inst.name }}</h1></header>
 {% if flash %}<p class="flash">{{ flash }}</p>{% endif %}
-{% if st and st.error %}<p class="err">{{ st.error }}</p>{% endif %}
-<h2>Folders</h2>
-<table><tbody>
-{% for f in folders %}<tr><td><a href="/i/{{ inst.id }}/folders/{{ f.id|urlencode }}">{{ f.label or f.id }}</a>
-  <div class="muted small mono">{{ f.id }}</div></td><td class="mono small">{{ f.path }}</td></tr>
-{% else %}<tr><td class="muted">No folders.</td></tr>{% endfor %}
-</tbody></table>
-<h2>Devices</h2>
-<table><tbody>
-{% for d in devices %}<tr><td>{% if d.self %}{{ d.name }} <span class="muted">(this instance)</span>
-  {% else %}<a href="/i/{{ inst.id }}/devices/{{ d.id|urlencode }}">{{ d.name }}</a>{% endif %}
-  <div class="muted small mono">{{ d.id[:7] }}</div></td></tr>
-{% else %}<tr><td class="muted">No devices.</td></tr>{% endfor %}
-</tbody></table>
+{% if st and not st.online %}<p class="err" role="alert">Instance offline{% if st.error %}: {{ st.error }}{% endif %}</p>{% endif %}
+<nav class="tabs">{% for t in tabs %}<a href="/i/{{ inst.id }}?tab={{ t }}"{% if t == tab %} class="active" aria-current="page"{% endif %}>{{ t|capitalize }}</a>{% endfor %}</nav>
+{% if tab == "overview" %}
+<div class="card">
+  <p>{% if st.online %}<span class="pill ok">online</span>{% else %}<span class="pill bad">down</span>{% endif %}
+    {{ st.version or "–" }}{% if st.uptime is not none %} · {{ st.uptime // 3600 }}h {{ (st.uptime % 3600) // 60 }}m{% endif %}</p>
+  <p><a href="/i/{{ inst.id }}?tab=folders">{{ folders|length }} folders</a> · <a href="/i/{{ inst.id }}?tab=devices">{{ devices|length }} devices</a></p>
+  {% if errors or warnings %}<p><a href="/errors#instance-{{ inst.id }}">{% if errors %}<span class="badge badge-err">{{ errors }}</span>{% endif %}{% if warnings %}<span class="badge badge-warn">{{ warnings }}</span>{% endif %}</a></p>{% endif %}
+  {% if st.restart_required %}<p><span class="pill warn">restart required</span>
+    <button class="btn" hx-post="/instances/{{ inst.id }}/restart" hx-swap="none" hx-confirm="Restart {{ inst.name }}?">Restart</button></p>{% endif %}
+</div>
+{% elif tab == "folders" %}
+<table>
+  <thead><tr><th>Label</th><th>Path</th><th>State</th><th>Need</th><th>Failed</th><th>Shared with</th></tr></thead>
+  <tbody>
+  {% for f in folders %}<tr>
+    <td><a href="/i/{{ inst.id }}/folders/{{ f.id|urlencode|replace('/', '%2F') }}">{{ f.label }}</a><div class="muted small mono">{{ f.id }}</div></td>
+    <td class="mono small">{{ f.path }}</td>
+    <td><span class="pill st-{{ f.state }}">{{ f.state }}</span></td>
+    <td>{{ size(f.need) }}</td>
+    <td>{% if f.failed %}<span class="err">{{ f.failed }}</span>{% else %}0{% endif %}</td>
+    <td>{{ f.shared|join(", ") or "–" }}</td>
+  </tr>{% else %}<tr><td colspan="6" class="muted">No folders.</td></tr>{% endfor %}
+  </tbody>
+</table>
+{% elif tab == "devices" %}
+<table>
+  <thead><tr><th>Device</th><th>Status</th><th>Addresses</th></tr></thead>
+  <tbody>
+  {% for d in devices %}<tr>
+    <td>{% if d.self %}{{ d.name }} <span class="muted">(this instance)</span>
+      {% else %}<a href="/i/{{ inst.id }}/devices/{{ d.id|urlencode|replace('/', '%2F') }}">{{ d.name }}</a>{% endif %}
+      <div class="muted small mono">{{ d.id[:7] }}</div></td>
+    <td>{% if d.self %}–{% elif d.connected %}<span class="pill ok">connected</span>{% else %}<span class="pill bad">disconnected</span>{% endif %}</td>
+    <td class="mono small">{{ d.addresses|join(", ") }}</td>
+  </tr>{% else %}<tr><td colspan="3" class="muted">No devices.</td></tr>{% endfor %}
+  </tbody>
+</table>
+{% elif tab == "settings" %}
+<ul>{% for key, label in sections %}<li><a href="/i/{{ inst.id }}/settings/{{ key }}">{{ label }}</a></li>{% endfor %}</ul>
+{% else %}
+{% include "_instance_form.html" %}
+<form method="post" action="/instances/{{ inst.id }}/delete" onsubmit="return confirm({{ ('Delete ' ~ inst.name ~ '?')|tojson|forceescape }})">
+  <button class="btn danger">Delete</button>
+</form>
+{% endif %}
 {% endblock %}

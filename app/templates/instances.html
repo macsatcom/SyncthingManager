@@ -14,7 +14,11 @@
   {% for r in rows %}
   {% set st = r.st %}
   <tr>
-    <td><strong>{{ r.inst.name }}</strong><div class="muted small">{{ r.inst.base_url }}</div></td>
+    <td><a href="/i/{{ r.inst.id }}"><strong>{{ r.inst.name }}</strong></a><div class="muted small">{{ r.inst.base_url }}</div>
+      {% if r.folders %}<details><summary class="small">{{ r.folders|length }} folder{{ "" if r.folders|length == 1 else "s" }}</summary>
+        <ul class="small">{% for f in r.folders %}<li><a href="/i/{{ r.inst.id }}/folders/{{ f.id|urlencode|replace('/', '%2F') }}">{{ f.label }}</a>
+          <span class="mono muted">{{ f.path }}</span> <span class="pill st-{{ f.state }}">{{ f.state }}</span>
+          {% if f.failed %}<span class="err">{{ f.failed }} failed</span>{% endif %}</li>{% endfor %}</ul></details>{% endif %}</td>
     <td>
       {% if st and st.online %}<span class="pill ok">online</span>
       {% else %}<span class="pill bad">down</span>
@@ -25,7 +29,7 @@
     <td class="mono">{{ r.short_id or "–" }}</td>
     <td>{% if st and st.uptime is not none %}{{ (st.uptime // 3600) }}h {{ (st.uptime % 3600) // 60 }}m{% else %}–{% endif %}</td>
     <td class="actions">
-      <a class="btn" href="/instances/{{ r.inst.id }}/edit">Edit</a>
+      <a class="btn" href="/i/{{ r.inst.id }}?tab=connection">Edit</a>
       <form method="post" action="/instances/{{ r.inst.id }}/delete" onsubmit="return confirm({{ ('Delete ' ~ r.inst.name ~ '?')|tojson|forceescape }})">
         <button class="btn danger">Delete</button>
       </form>

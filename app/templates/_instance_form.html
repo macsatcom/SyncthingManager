@@ -1,0 +1,19 @@
+{% if error %}<p class="pill bad" role="alert">{{ error }}</p>{% endif %}
+<form method="post" action="{{ action }}" class="card form" id="inst-form">
+  {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+  <label>Name <input name="name" value="{{ inst.name }}" required></label>
+  <label>Base URL <input name="base_url" value="{{ inst.base_url }}" required placeholder="http://localhost:8384"></label>
+  <label>API key <input type="password" autocomplete="off" name="api_key" value="{{ inst.api_key }}" required></label>
+  <label>Host header <input name="host_header" value="{{ inst.host_header }}">
+    <small class="muted">Sent as Host; Syncthing rejects unknown hosts.</small></label>
+  <label class="check"><input type="checkbox" name="verify_tls" {{ "checked" if inst.verify_tls }}> Verify TLS certificate</label>
+  <label>Peer address <input name="peer_address" value="{{ inst.peer_address or '' }}" placeholder="tcp://host:22000 (optional)">
+    <small class="muted">Used instead of “dynamic” when other instances add this one.</small></label>
+  <label>Base folder <input name="base_folder" value="{{ inst.base_folder or '' }}" placeholder="/path (optional)"></label>
+  <div class="row">
+    <button class="btn primary">Save</button>
+    <button type="button" class="btn" hx-post="/instances/test" hx-include="#inst-form" hx-target="#test-result">Test connection</button>
+    <a class="btn" href="{{ cancel_url or '/instances' }}">Cancel</a>
+  </div>
+  <div id="test-result" aria-live="polite"></div>
+</form>
