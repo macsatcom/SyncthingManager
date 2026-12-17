@@ -161,7 +161,9 @@ async def apply(request: Request):
             _store(request, pid, steps)
             return _view(request, steps, warnings, "preview", pid,
                          notice="Configuration changed since preview — please review again.")
-        pid = form.get("plan_id") or str(uuid.uuid4())
+        pid = form.get("plan_id")
+        if pid not in request.app.state.wizard_plans:
+            pid = str(uuid.uuid4())
         _store(request, pid, steps)
         await execute(steps, _clients(request))
         return _view(request, steps, warnings, "result", pid)

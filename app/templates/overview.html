@@ -18,7 +18,12 @@
       {selector:'edge',style:{width:2,'line-style':'dashed','line-color':'#aaa'}},
       {selector:'edge[?connected]',style:{'line-style':'solid','line-color':'#2d8a4e'}}]});
   async function load(){
-    var m = await (await fetch('/overview/mesh.json')).json(), changed = false, keep = {};
+    var m, changed = false, keep = {}, ekeep = {};
+    try {
+      var res = await fetch('/overview/mesh.json');
+      if (!res.ok) return;
+      m = await res.json();
+    } catch (err) { return; }
     m.nodes.forEach(function(n){
       keep[n.device_id] = 1;
       var e = cy.getElementById(n.device_id);
@@ -26,15 +31,17 @@
     });
     m.edges.forEach(function(x){
       var id = x.a + '|' + x.b, e = cy.getElementById(id);
+      ekeep[id] = 1;
       if (e.empty()) { cy.add({data: {id: id, source: x.a, target: x.b, connected: x.connected}}); changed = true; }
       else e.data('connected', x.connected);
     });
+    cy.edges().forEach(function(e){ if (!ekeep[e.id()]) { cy.remove(e); changed = true; } });
     cy.nodes().forEach(function(n){ if (!keep[n.id()]) { cy.remove(n); changed = true; } });
     if (changed) cy.layout({name: 'circle', animate: false}).run();
   }
   load();
   var t;
-  function refresh(){ clearTimeout(t); t = setTimeout(function(){ htmx.trigger(document.body, 'refresh'); load(); }, 1000); }
+  function refresh(){ clearTimeout(t); t = setTimeout(function(){ htmx.trigger(document.body, 'refresh'); load(); }, 300); }
   var es = new EventSource('/events/stream');
   ['state','ConfigSaved','FolderSummary','DeviceConnected','DeviceDisconnected','PendingDevicesChanged','PendingFoldersChanged']
     .forEach(function(k){ es.addEventListener(k, refresh); });

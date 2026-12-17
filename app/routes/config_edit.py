@@ -1,3 +1,5 @@
+import hashlib
+import json
 import copy
 from urllib.parse import quote
 
@@ -247,10 +249,18 @@ async def _plan(request: Request, iid: int, kind: str, key: str):
     return l, old, new, rows, new_ign, form
 
 
+def _fingerprint(old, old_ign) -> str:
+    return hashlib.sha256(json.dumps([old, old_ign], sort_keys=True).encode()).hexdigest()
+
+
 async def _preview_or_apply(request: Request, iid: int, kind: str, key: str, apply: bool):
     base = f"/i/{iid}/{kind}s/{quote(key, safe='')}"
+    notice = None
     try:
         l, old, new, rows, new_ign, form = await _plan(request, iid, kind, key)
+        fp = _fingerprint(old, await _ignores(l.client, key) if kind == "folder" else None)
+        if apply and form.get("fingerprint") != fp:
+            apply, notice = False, "Configuration changed since preview \u2014 please review again."
         if apply and rows:
             if diff(old, new):
                 await l.client.put(f"/rest/config/{kind}s/{quote(key, safe='')}", new)
@@ -263,9 +273,10 @@ async def _preview_or_apply(request: Request, iid: int, kind: str, key: str, app
     if apply:
         msg = "Saved." if rows else "No changes."
         return RedirectResponse(f"/i/{iid}?flash={quote(msg)}", status_code=303)
+    hidden = [(k, v) for k, v in form.multi_items() if k != "fingerprint"] + [("fingerprint", fp)]
     return templates.TemplateResponse(request, "preview.html", {
         "active": "instances", "rows": rows, "error": None, "back": base, "action": base + "/apply",
-        "hidden": [(k, v) for k, v in form.multi_items()], "title": f"{kind} {key}",
+        "hidden": hidden, "title": f"{kind} {key}", "notice": notice,
     })
 
 

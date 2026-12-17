@@ -3,7 +3,10 @@ import os
 from contextlib import asynccontextmanager
 
 import uvicorn
-from fastapi import FastAPI
+from urllib.parse import urlsplit
+
+from fastapi import FastAPI, Request
+from fastapi.responses import PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.bus import EventBus
@@ -33,6 +36,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.bus = EventBus()
     app.state.listeners = {}
     app.state.wizard_plans = {}
+
+    @app.middleware("http")
+    async def csrf_guard(request: Request, call_next):
+        if request.method not in ("GET", "HEAD", "OPTIONS"):
+            h = request.headers
+            origin = h.get("origin")
+            if h.get("sec-fetch-site") == "cross-site" or (
+                    origin is not None and urlsplit(origin).netloc != h.get("host")):
+                return PlainTextResponse("Cross-origin request rejected", status_code=403)
+        return await call_next(request)
 
     @app.get("/healthz")
     def healthz():

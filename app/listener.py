@@ -25,6 +25,9 @@ class InstanceListener:
     async def resync(self) -> None:
         g = self.client.get
         s = self.state
+        latest = await g("/rest/events", since=0, limit=1, timeout=0)
+        if latest:
+            s.last_event_id = latest[-1]["id"]
         status = await g("/rest/system/status")
         version = await g("/rest/system/version")
         config = await g("/rest/config")

@@ -15,12 +15,21 @@ class FC:
     def __init__(self, folders=None):
         self.calls = []
         self.folders = folders or []
+        self.devices = set()
+        self.dev_error = False
 
     async def get(self, path, **p):
         if path == "/rest/config/defaults/device":
             return {"addresses": ["dynamic"], "compression": "metadata"}
         if path == "/rest/config/defaults/folder":
             return {"path": "~", "type": "sendreceive", "devices": []}
+        if path.startswith("/rest/config/devices/"):
+            from app.st_client import SyncthingError
+            if path.rsplit("/", 1)[1] in self.devices:
+                return {"deviceID": path.rsplit("/", 1)[1]}
+            if self.dev_error:
+                raise SyncthingError("boom", "unreachable")
+            raise SyncthingError("HTTP 404", "http", 404)
         for f in self.folders:
             if path == "/rest/config/folders/" + f["id"]:
                 return dict(f)
@@ -170,3 +179,19 @@ def test_accept_folder_with_slash_in_id_is_rejected_without_writes(env):
     c, a, b, fa, fb, app = env
     r = c.post(f"/pending/{a}/folders/x/y/{C}/accept", data={"path": "/srv/xy"})
     assert r.status_code == 422 and fa.calls == []
+
+
+def test_accept_device_existing_does_not_write(env):
+    c, a, b, fa, fb, app = env
+    fa.devices.add(B)
+    r = c.post(f"/pending/{a}/devices/{B}/accept")
+    assert r.status_code == 303 and "already" in r.headers["location"]
+    assert fa.calls == [("DELETE", "/rest/cluster/pending/devices", {"device": B})]
+    assert B not in app.state.listeners[a].state.pending_devices
+
+
+def test_accept_device_lookup_error_no_write(env):
+    c, a, b, fa, fb, app = env
+    fa.dev_error = True
+    r = c.post(f"/pending/{a}/devices/{B}/accept")
+    assert r.status_code == 502 and fa.calls == []

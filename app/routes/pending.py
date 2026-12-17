@@ -90,6 +90,16 @@ async def accept_device(request: Request, iid: int, did: str):
     l = _listener(request, iid)
 
     async def go():
+        url = f"/rest/config/devices/{quote(did, safe='')}"
+        try:
+            await l.client.get(url)
+        except SyncthingError as e:
+            if e.status != 404:
+                raise
+        else:
+            await l.client.delete("/rest/cluster/pending/devices", device=did)
+            l.state.pending_devices.pop(did, None)
+            return _done("Device already configured; pending request removed.")
         pend = (l.state.pending_devices or {}).get(did) or {}
         d = await _defaults(l.client, "device")
         d.update({"deviceID": did, "name": pend.get("name") or _short(did), "addresses": ["dynamic"]})

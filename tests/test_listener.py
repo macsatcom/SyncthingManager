@@ -18,6 +18,7 @@ class Fake:
         self.since = []
         self.fail = 0
         self.data = {
+            "/rest/events": [],
             "/rest/system/status": {"myID": "ME", "uptime": 5},
             "/rest/system/version": {"version": "v2.0.0"},
             "/rest/config": {"folders": [{"id": "f1"}], "devices": []},
@@ -145,3 +146,12 @@ async def test_uptime_drop_on_empty_poll_triggers_resync():
     await l.poll_once()
     assert len([c for c in f.calls if c[0] == "/rest/config"]) == n + 1
     assert l.state.last_event_id == 0 and l.state.uptime == 5
+
+
+async def test_resync_sets_last_event_id_to_latest():
+    f = Fake()
+    f.data["/rest/events"] = [{"id": 42, "type": "Foo", "data": {}}]
+    l = mk(f)
+    await l.resync()
+    assert l.state.last_event_id == 42
+    assert ("/rest/events", {"since": 0, "limit": 1, "timeout": 0}) in f.calls

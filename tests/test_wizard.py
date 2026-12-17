@@ -283,3 +283,10 @@ def test_plan_dedupes_participants_and_caps_store(env):
 def test_preview_rejects_slash_in_folder_id(env):
     c, a, b, *_ = env
     assert c.post("/wizard/preview", data=form(a, b, folder_id="a/b")).status_code == 422
+
+
+def test_apply_ignores_client_supplied_plan_id(env):
+    c, a, b, fa, fb, app = env
+    r = c.post("/wizard/preview", data=form(a, b))
+    c.post("/wizard/apply", data=form(a, b, **meta(r.text)) | {"plan_id": "../evil"})
+    assert "../evil" not in app.state.wizard_plans

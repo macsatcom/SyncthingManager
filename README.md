@@ -10,6 +10,13 @@ Central web UI for managing multiple Syncthing v2 instances (overview/mesh, fold
 Data lives in `./data/manager.db` (`SM_DB_PATH`). The compose file uses `network_mode: host`, so `localhost` ports
 (including SSH tunnels) are reachable from the app. `./` is mounted at `/src`: code edits need only a restart.
 
+## Security
+
+The manager has **no authentication** and stores/uses each instance's Syncthing API key. Anyone who can reach its port can
+manage (and read the config of) every registered instance. It binds to `0.0.0.0` by default: restrict it with a firewall
+or by binding to localhost/a trusted interface, and only run it on a trusted LAN. A basic CSRF guard rejects cross-site
+POSTs, but it is not a substitute for access control.
+
 ## Add an instance
 
 UI → Instances → New. Fields: name, base URL (e.g. `http://localhost:8384`), API key (Syncthing GUI → Actions → Settings),
