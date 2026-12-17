@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}New share · SyncthingManager{% endblock %}
+{% block content %}
+<header class="page-head"><h1>New share</h1></header>
+<form id="wizard-form" onsubmit="return false">
+  <fieldset>
+    <legend>1. Folder</legend>
+    <label>Folder ID <input name="folder_id" value="{{ folder_id }}" required></label>
+    <label>Label <input name="label" value="{{ label }}" placeholder="Docs"></label>
+    <p class="muted small">Paths below are prefilled from the label; <a href="/wizard?label={{ label|urlencode }}&amp;folder_id={{ folder_id|urlencode }}">reload suggestions</a> after changing it.</p>
+  </fieldset>
+  <fieldset>
+    <legend>2. Participants (at least two, at least one managed)</legend>
+    {% for n in rows %}
+    <div class="wz-part">
+      <label class="check">
+        <input type="checkbox" name="participants" value="{{ n.device_id }}" {{ 'disabled' if n.managed and not n.online }}>
+        {{ n.name }} <span class="muted small">{{ 'managed' if n.managed else 'unmanaged' }}{% if n.managed and not n.online %}, offline{% endif %}</span>
+        <span class="mono small" title="{{ n.device_id }}">{{ n.device_id.split('-')[0] }}</span>
+      </label>
+      {% if n.managed %}
+      <div class="row wz-cfg">
+        <label>Path on {{ n.name }}
+          <input name="path__{{ n.device_id }}" value="{{ n.path }}" list="dl-{{ n.instance_id }}" autocomplete="off"
+                 hx-get="/wizard/browse?instance_id={{ n.instance_id }}" hx-trigger="input changed delay:300ms"
+                 hx-vals='js:{current: event.target.value}' hx-target="#dl-{{ n.instance_id }}" hx-swap="innerHTML">
+          <datalist id="dl-{{ n.instance_id }}"></datalist>
+        </label>
+        <label>Type
+          <select name="type__{{ n.device_id }}">{% for t in types %}<option {{ 'selected' if t == n.ftype }}>{{ t }}</option>{% endfor %}</select>
+        </label>
+      </div>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </fieldset>
+  <p><button class="btn" type="button" hx-post="/wizard/preview" hx-include="#wizard-form" hx-target="#result">Preview</button></p>
+</form>
+<section id="result" aria-live="polite"></section>
+{% endblock %}

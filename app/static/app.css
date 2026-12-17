@@ -46,3 +46,5 @@ label.changed{border-left:3px solid var(--accent);padding-left:.5rem}
 .diff td.del{background:var(--badbg)}.diff td.add{background:var(--okbg)}
 a.plain{text-decoration:none}
 .badge{background:var(--ok,#2a7);color:#fff;border-radius:999px;padding:0 .45rem;font-size:.75rem;margin-left:.3rem}
+.wz-part{padding:.4rem 0;border-bottom:1px solid var(--line)}.wz-cfg{margin:.4rem 0 .2rem 1.6rem}
+.wz-cfg label{display:flex;flex-direction:column;gap:.25rem}

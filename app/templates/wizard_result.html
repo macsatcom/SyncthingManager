@@ -1,0 +1,19 @@
+{% if error %}<p class="err">{{ error }}</p>{% else %}
+{% for w in warnings %}<p class="pill warn">{{ w }}</p>{% endfor %}
+<table>
+  <thead><tr><th>#</th><th>Instance</th><th>Action</th><th>Details</th><th>Status</th></tr></thead>
+  <tbody>{% for s in steps %}
+  <tr>
+    <td>{{ loop.index }}</td><td>{{ names[s.instance_id] }}</td><td class="mono">{{ s.action }}</td>
+    <td>{% if s.action == 'add_device' %}{{ s.payload.name }} <span class="mono small">{{ s.payload.deviceID[:7] }}</span> {{ s.payload.addresses|join(', ') }}
+        {% else %}{{ s.payload.id }} → <span class="mono">{{ s.payload.path }}</span> ({{ s.payload.type }}), {{ s.payload.devices|length - 1 }} peer(s){% endif %}</td>
+    <td><span class="pill {{ 'st-error' if s.status == 'failed' else 'st-idle' if s.status == 'ok' else 'warn' if s.status == 'skipped' }}">{{ s.status }}</span>
+        {% if s.error %}<div class="err small">{{ s.error }}</div>{% endif %}</td>
+  </tr>{% endfor %}</tbody>
+</table>
+{% if mode == 'preview' %}
+<p><button class="btn primary" type="button" hx-post="/wizard/apply" hx-include="#wizard-form" hx-target="#result">Apply</button></p>
+{% elif failed %}
+<p><button class="btn primary" type="button" hx-post="/wizard/retry/{{ pid }}" hx-target="#result">Retry failed</button></p>
+{% endif %}
+{% endif %}
