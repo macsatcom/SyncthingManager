@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import time
 
 from app.bus import EventBus
 from app.db import Instance
@@ -11,11 +12,13 @@ log = logging.getLogger(__name__)
 
 
 class InstanceListener:
-    def __init__(self, instance: Instance, bus: EventBus, client=None, sleep=asyncio.sleep):
+    def __init__(self, instance: Instance, bus: EventBus, client=None, sleep=asyncio.sleep, clock=time.monotonic):
         self.instance = instance
         self.bus = bus
         self.client = client or SyncthingClient(instance)
         self._sleep = sleep
+        self._clock = clock
+        self._last_error_refresh = clock()
         self.state = InstanceState()
         self._task: asyncio.Task | None = None
         self._needs_resync = True
@@ -81,17 +84,23 @@ class InstanceListener:
         s.pending_devices = pdev or {}
         s.pending_folders = pfol or {}
         s.restart_required = bool((rr or {}).get("requiresRestart"))
-        s.gui_no_password = not ((config or {}).get("gui") or {}).get("user")
+        s.gui_no_password = self._no_password(config)
         await self.refresh_errors(status)
+        self._last_error_refresh = self._clock()
         s.online, s.error = True, None
         self._needs_resync = False
         self._pub("state")
+
+    @staticmethod
+    def _no_password(config) -> bool:
+        gui = (config or {}).get("gui") or {}
+        return not gui.get("user") and gui.get("authMode") != "ldap"
 
     async def _handle(self, ev: dict) -> None:
         t, d, g, s = ev.get("type"), ev.get("data") or {}, self.client.get, self.state
         if t == "ConfigSaved":
             s.config = await g("/rest/config")
-            s.gui_no_password = not ((s.config or {}).get("gui") or {}).get("user")
+            s.gui_no_password = self._no_password(s.config)
             s.restart_required = bool((await g("/rest/config/restart-required") or {}).get("requiresRestart"))
         elif t in ("PendingDevicesChanged", "PendingFoldersChanged"):
             s.pending_devices = await g("/rest/cluster/pending/devices") or {}
@@ -122,10 +131,7 @@ class InstanceListener:
             else:
                 if up is not None:
                     s.uptime = up
-                before = self._error_snapshot()
-                await self.refresh_errors(status)
-                if self._error_snapshot() != before:
-                    self._pub("state")
+                await self._periodic_refresh(status)
             return
         ids = [e["id"] for e in events]
         if s.last_event_id and (min(ids) <= s.last_event_id or max(ids) < s.last_event_id):
@@ -135,6 +141,15 @@ class InstanceListener:
         for ev in events:
             await self._handle(ev)
             s.last_event_id = ev["id"]
+        if self._clock() - self._last_error_refresh >= 60:
+            await self._periodic_refresh()
+
+    async def _periodic_refresh(self, status=None) -> None:
+        before = self._error_snapshot()
+        await self.refresh_errors(status)
+        self._last_error_refresh = self._clock()
+        if self._error_snapshot() != before:
+            self._pub("state")
 
     async def _run(self) -> None:
         backoff = 1

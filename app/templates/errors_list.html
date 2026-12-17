@@ -12,7 +12,7 @@
       {% endif %}
     </div>
     {% if i.detail %}<div class="small muted">{{ i.detail }}</div>{% endif %}
-    {% if i.folder_id %}<div class="small">Folder: <a href="/i/{{ s.inst.id }}/folders/{{ i.folder_id }}">{{ s.labels.get(i.folder_id, i.folder_id) }}</a></div>{% endif %}
+    {% if i.folder_id %}<div class="small">Folder: <a href="/i/{{ s.inst.id }}/folders/{{ i.folder_id|urlencode|replace('/', '%2F') }}">{{ s.labels.get(i.folder_id, i.folder_id) }}</a></div>{% endif %}
     {% if i.link %}<div class="small"><a href="{{ i.link }}">View</a></div>{% endif %}
     {% if i.samples %}<details class="small"><summary>Sample paths ({{ i.samples|length }} of {{ i.count }})</summary>
       <ul class="mono">{% for p in i.samples %}<li>{{ p }}</li>{% endfor %}</ul></details>{% endif %}

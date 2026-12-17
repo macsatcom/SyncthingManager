@@ -52,12 +52,12 @@ class Fake:
         pass
 
 
-def mk(fake, sleeps=None):
+def mk(fake, sleeps=None, clock=None):
     async def sleep(s):
         if sleeps is not None:
             sleeps.append(s)
         await asyncio.sleep(0)
-    return InstanceListener(inst(), EventBus(), client=fake, sleep=sleep)
+    return InstanceListener(inst(), EventBus(), client=fake, sleep=sleep, clock=clock) if clock else InstanceListener(inst(), EventBus(), client=fake, sleep=sleep)
 
 
 async def test_initial_resync_populates_state():
@@ -207,3 +207,35 @@ async def test_empty_poll_publishes_state_only_on_change():
     f.data["/rest/system/error"] = {"errors": None}
     await l.poll_once()
     assert q.get_nowait()["type"] == "state"
+
+
+async def test_busy_poll_refreshes_errors_after_60s():
+    now = [0.0]
+    f = Fake(batches=[[{"id": 1, "type": "Other", "data": {}}], [{"id": 2, "type": "Other", "data": {}}]])
+    _err_data(f)
+    l = mk(f, clock=lambda: now[0])
+    await l.resync()
+    q = l.bus.subscribe()
+    await l.poll_once()
+    assert not [c for c in f.calls if c[0] == "/rest/system/error"][1:]
+    f.data["/rest/system/error"] = {"errors": [{"when": "t", "message": "boom"}]}
+    now[0] = 61
+    await l.poll_once()
+    assert l.state.system_errors
+    types = []
+    while not q.empty():
+        types.append(q.get_nowait()["type"])
+    assert "state" in types
+
+
+async def test_gui_no_password_ldap_not_flagged():
+    f = Fake()
+    _err_data(f)
+    f.data["/rest/config"] = {"folders": [], "gui": {"user": "", "authMode": "ldap"}}
+    l = mk(f)
+    await l.resync()
+    assert l.state.gui_no_password is False
+    f.data["/rest/config"] = {"folders": [], "gui": {"user": "", "authMode": "static"}}
+    l2 = mk(f)
+    await l2.resync()
+    assert l2.state.gui_no_password is True
