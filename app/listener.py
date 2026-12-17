@@ -76,6 +76,13 @@ class InstanceListener:
         s = self.state
         events = await self.client.events(s.last_event_id, 60)
         if not events:
+            status = await self.client.get("/rest/system/status")
+            up = (status or {}).get("uptime")
+            if up is not None and s.uptime is not None and up < s.uptime:
+                s.last_event_id = 0
+                await self.resync()
+            elif up is not None:
+                s.uptime = up
             return
         ids = [e["id"] for e in events]
         if s.last_event_id and (min(ids) <= s.last_event_id or max(ids) < s.last_event_id):
@@ -123,10 +130,10 @@ class InstanceListener:
         await self.client.aclose()
 
 
-def start_listener(app, instance: Instance) -> InstanceListener:
-    old = app.state.listeners.get(instance.id)
+async def start_listener(app, instance: Instance) -> InstanceListener:
+    old = app.state.listeners.pop(instance.id, None)
     if old:
-        old._task and old._task.cancel()
+        await old.stop()
     l = InstanceListener(instance, app.state.bus)
     app.state.listeners[instance.id] = l
     l.start()

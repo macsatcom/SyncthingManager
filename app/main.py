@@ -17,10 +17,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         for i in store.list():
-            start_listener(app, i)
-        yield
-        for iid in list(app.state.listeners):
-            await stop_listener(app, iid)
+            await start_listener(app, i)
+        try:
+            yield
+        finally:
+            for iid in list(app.state.listeners):
+                await stop_listener(app, iid)
 
     app = FastAPI(title="SyncthingManager", lifespan=lifespan)
     app.state.settings = settings

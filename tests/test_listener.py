@@ -133,3 +133,15 @@ async def test_relevant_events_trigger_partial_refresh():
     while not q.empty():
         types.append(q.get_nowait()["type"])
     assert "ConfigSaved" in types and "state" in types
+
+
+async def test_uptime_drop_on_empty_poll_triggers_resync():
+    f = Fake()
+    l = mk(f)
+    await l.resync()
+    l.state.uptime = 1000
+    l.state.last_event_id = 7
+    n = len([c for c in f.calls if c[0] == "/rest/config"])
+    await l.poll_once()
+    assert len([c for c in f.calls if c[0] == "/rest/config"]) == n + 1
+    assert l.state.last_event_id == 0 and l.state.uptime == 5
