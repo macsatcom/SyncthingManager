@@ -61,3 +61,24 @@ def test_removed_folder_failed_items_dropped():
                       failed_items={"gone": [FailedGroup("r", 2, [])], "keep": [FailedGroup("r", 1, [])]})
     issues = collect_issues([inst()], {1: s})
     assert [i.folder_id for i in issues if i.kind == "failed_items"] == ["keep"]
+
+
+def test_bare_paths_group_together():
+    errs = [{"path": f"f{i}", "error": f"open /data/x/file{i}.txt: permission denied"} for i in range(50)]
+    errs += [{"path": f"g{i}", "error": f"remove /p/q{i}: no such file or directory"} for i in range(5)]
+    errs += [{"path": "w", "error": r"open C:\data\x.txt: permission denied"}]
+    errs += [{"path": "r", "error": "rename /a/b /c/d: permission denied"}]
+    gs = group_failed_items(errs)
+    assert len(gs) == 3 or len(gs) == 4
+    assert gs[0].count >= 50
+    reasons = {g.reason for g in gs}
+    assert any("no such file" in r for r in reasons)
+    assert not any("/data" in r or "file1" in r for r in reasons)
+
+
+def test_distinct_retry_reasons_stay_distinct():
+    a = normalise_reason("file modified but not rescanned; will try again later")
+    b = normalise_reason("peers who had this file went away, or the file has changed while syncing. will retry later")
+    assert a != b and a and b
+    assert normalise_reason("open /data/a.txt: permission denied") == normalise_reason("open /x/y/b.txt: permission denied")
+    assert normalise_reason("open /a: permission denied") != normalise_reason("remove /a: no such file or directory")

@@ -32,6 +32,11 @@ class InstanceListener:
             return
         self.state.failed_items[folder_id] = group_failed_items((r or {}).get("errors"))
 
+    def _error_snapshot(self):
+        s = self.state
+        return (s.system_errors, s.listener_errors, s.discovery_errors, s.discovery_total,
+                {k: list(v) for k, v in s.failed_items.items()})
+
     async def refresh_errors(self, status: dict | None = None) -> None:
         g, s = self.client.get, self.state
         s.system_errors = list(((await g("/rest/system/error")) or {}).get("errors") or [])
@@ -44,8 +49,7 @@ class InstanceListener:
         s.discovery_total = len(disc)
         s.discovery_errors = {k: v["error"] for k, v in disc.items() if v.get("error")}
         folders = [f["id"] for f in (s.config or {}).get("folders", [])]
-        for fid in folders:
-            await self._refresh_folder_errors(fid)
+        await asyncio.gather(*(self._refresh_folder_errors(fid) for fid in folders))
         s.failed_items = {k: v for k, v in s.failed_items.items() if k in folders}
 
     async def resync(self) -> None:
@@ -118,8 +122,10 @@ class InstanceListener:
             else:
                 if up is not None:
                     s.uptime = up
+                before = self._error_snapshot()
                 await self.refresh_errors(status)
-                self._pub("state")
+                if self._error_snapshot() != before:
+                    self._pub("state")
             return
         ids = [e["id"] for e in events]
         if s.last_event_id and (min(ids) <= s.last_event_id or max(ids) < s.last_event_id):

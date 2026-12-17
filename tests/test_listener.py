@@ -194,3 +194,16 @@ async def test_folder_errors_event_refreshes_that_folder():
     await l.poll_once()
     assert l.state.failed_items["f1"] == []
     assert [c for c in f.calls if c[0] == "/rest/folder/errors"] == [("/rest/folder/errors", {"folder": "f1", "perpage": 100000})]
+
+
+async def test_empty_poll_publishes_state_only_on_change():
+    f = Fake()
+    _err_data(f)
+    l = mk(f)
+    await l.resync()
+    q = l.bus.subscribe()
+    await l.poll_once()
+    assert q.empty()
+    f.data["/rest/system/error"] = {"errors": None}
+    await l.poll_once()
+    assert q.get_nowait()["type"] == "state"

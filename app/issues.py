@@ -32,6 +32,8 @@ class Issue:
 def normalise_reason(msg: str) -> str:
     m = re.sub(r'"[^"]*"', "", msg or "")
     m = re.sub(r"\([^)]*\)", "", m)
+    m = re.sub(r"[A-Za-z]:\\[^\s:]*", "", m)
+    m = re.sub(r"(?<!\w)/[^\s:]*", "", m)
     m = re.sub(r"\s*:\s*[^:]*\d[^:]*$", "", m)
     m = re.sub(r"\d+(\.\d+)?", "N", m)
     return re.sub(r"\s+", " ", m).strip()
