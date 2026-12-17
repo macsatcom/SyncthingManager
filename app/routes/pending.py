@@ -42,10 +42,15 @@ async def _page(request: Request, flash: str | None = None, error: str | None = 
         st = l.state
         pd, pf = st.pending_devices or {}, st.pending_folders or {}
         if not pd and not pf:
-            groups.append({"inst": inst, "st": st, "devices": [], "folders": []})
+            groups.append({"inst": inst, "st": st, "devices": [], "folders": [], "error": None})
             continue
         names = {d["deviceID"]: d.get("name") for d in (st.config or {}).get("devices", [])}
-        defaults = await _defaults(l.client, "folder") if pf else {}
+        defaults, derr = {}, None
+        if pf:
+            try:
+                defaults = await l.client.get("/rest/config/defaults/folder") or {}
+            except SyncthingError as e:
+                derr = f"Could not fetch folder defaults ({e.kind}): {e}"
         devices = [{"id": i, "short": _short(i), "name": d.get("name") or "", "address": d.get("address") or "",
                     "time": d.get("time") or ""} for i, d in pd.items()]
         folders = []
@@ -56,7 +61,7 @@ async def _page(request: Request, flash: str | None = None, error: str | None = 
                                 "time": o.get("time") or "", "path": suggest_path(inst, defaults, label),
                                 "type": defaults.get("type") or "sendreceive",
                                 "encrypted": bool(o.get("receiveEncrypted") or o.get("remoteEncrypted"))})
-        groups.append({"inst": inst, "st": st, "devices": devices, "folders": folders})
+        groups.append({"inst": inst, "st": st, "devices": devices, "folders": folders, "error": derr})
     return templates.TemplateResponse(request, "pending.html", {
         "active": "pending", "groups": groups, "flash": flash, "error": error, "types": FOLDER_TYPES, "q": quote,
     }, status_code=status)
@@ -113,7 +118,7 @@ def _drop_offer(l, fid: str, dev: str) -> None:
             l.state.pending_folders.pop(fid, None)
 
 
-@router.post("/pending/{iid}/folders/{fid}/{dev}/accept")
+@router.post("/pending/{iid}/folders/{fid:path}/{dev}/accept")
 async def accept_folder(request: Request, iid: int, fid: str, dev: str):
     l = _listener(request, iid)
     form = await request.form()
@@ -127,23 +132,19 @@ async def accept_folder(request: Request, iid: int, fid: str, dev: str):
             raise FormError(f"Unknown folder type '{ftype}'.")
         if not l.state.my_id:
             raise FormError("This instance's device ID is not known yet (is it online?).")
-        existing = None
-        for f in (l.state.config or {}).get("folders", []):
-            if f.get("id") == fid:
-                existing = f
-        if existing is not None:
-            try:
-                cur = await l.client.get(f"/rest/config/folders/{quote(fid, safe='')}")
-            except SyncthingError as e:
-                if e.status != 404:
-                    raise
-                cur = None
-            if cur is not None:
-                if dev not in {d["deviceID"] for d in cur.get("devices", [])}:
-                    cur["devices"] = list(cur.get("devices", [])) + [{"deviceID": dev}]
-                    await l.client.put(f"/rest/config/folders/{quote(fid, safe='')}", cur)
-                _drop_offer(l, fid, dev)
-                return _done("Folder already exists; offerer added.")
+        url = f"/rest/config/folders/{quote(fid, safe='')}"
+        try:
+            cur = await l.client.get(url)
+        except SyncthingError as e:
+            if e.status != 404:
+                raise
+            cur = None
+        if cur is not None:
+            if dev not in {d["deviceID"] for d in cur.get("devices", [])}:
+                cur["devices"] = list(cur.get("devices", [])) + [{"deviceID": dev}]
+                await l.client.put(url, cur)
+            _drop_offer(l, fid, dev)
+            return _done("Folder already exists; offerer added.")
         d = await _defaults(l.client, "folder")
         label = (form.get("label") or "").strip() or fid
         d.update({"id": fid, "label": label, "path": path, "devices": [{"deviceID": l.state.my_id}, {"deviceID": dev}]})
@@ -155,7 +156,7 @@ async def accept_folder(request: Request, iid: int, fid: str, dev: str):
     return await _wrap(request, go())
 
 
-@router.post("/pending/{iid}/folders/{fid}/{dev}/dismiss")
+@router.post("/pending/{iid}/folders/{fid:path}/{dev}/dismiss")
 async def dismiss_folder(request: Request, iid: int, fid: str, dev: str):
     l = _listener(request, iid)
 

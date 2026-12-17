@@ -7,6 +7,7 @@
 {% for g in groups %}
 <section>
   <h2>{{ g.inst.name }}{% if not g.st.online %} <span class="muted small">down</span>{% endif %}</h2>
+  {% if g.error %}<p class="err">{{ g.error }}</p>{% endif %}
   {% if not g.devices and not g.folders %}<p class="muted">Nothing pending.</p>{% endif %}
   {% if g.devices %}
   <table>

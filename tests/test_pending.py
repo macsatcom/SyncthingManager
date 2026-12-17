@@ -24,6 +24,9 @@ class FC:
         for f in self.folders:
             if path == "/rest/config/folders/" + f["id"]:
                 return dict(f)
+        if path.startswith("/rest/config/folders/"):
+            from app.st_client import SyncthingError
+            raise SyncthingError("HTTP 404", "http", 404)
         raise AssertionError(path)
 
     async def post(self, path, json=None, **p):
@@ -116,3 +119,47 @@ def test_nav_badge_count(env):
     c, *_ = env
     t = c.get("/pending").text
     assert '<span class="badge">3</span>' in t
+
+
+def test_accept_folder_fresh_get_existing_not_in_cache_puts(env):
+    c, a, b, fa, fb, app = env
+    fa.folders = [{"id": "f9", "path": "/x", "devices": [{"deviceID": ME}, {"deviceID": B}]}]
+    assert "f9" not in str(app.state.listeners[a].state.config)
+    r = c.post(f"/pending/{a}/folders/f9/{C}/accept", data={"path": "/p", "type": "sendreceive"})
+    assert r.status_code == 303
+    assert fa.calls == [("PUT", "/rest/config/folders/f9",
+                         {"id": "f9", "path": "/x", "devices": [{"deviceID": ME}, {"deviceID": B}, {"deviceID": C}]})]
+
+
+def test_accept_folder_non_404_error_writes_nothing(env):
+    c, a, b, fa, fb, app = env
+    from app.st_client import SyncthingError
+
+    async def boom(path, **p):
+        raise SyncthingError("x", "http", 500)
+    fa.get = boom
+    r = c.post(f"/pending/{a}/folders/f9/{C}/accept", data={"path": "/p"})
+    assert r.status_code == 502 and fa.calls == []
+
+
+def test_accept_folder_my_id_unknown_422(env):
+    c, a, b, fa, fb, app = env
+    app.state.listeners[a].state.my_id = None
+    r = c.post(f"/pending/{a}/folders/f9/{C}/accept", data={"path": "/p"})
+    assert r.status_code == 422 and fa.calls == []
+
+
+def test_pending_page_survives_defaults_failure_and_slash_ids(env):
+    c, a, b, fa, fb, app = env
+    from app.st_client import SyncthingError
+    st = app.state.listeners[a].state
+    st.pending_folders = {"a/b": {"offeredBy": {C: {"label": "L"}}}}
+
+    async def down(path, **p):
+        raise SyncthingError("down", "unreachable")
+    fa.get = down
+    r = c.get("/pending")
+    assert r.status_code == 200 and "Could not fetch folder defaults" in r.text and 'value="/srv/L"' in r.text
+    fa.get = None
+    r = c.post(f"/pending/{a}/folders/a/b/{C}/dismiss")
+    assert r.status_code == 303 and fa.calls[-1] == ("DELETE", "/rest/cluster/pending/folders", {"folder": "a/b", "device": C})
