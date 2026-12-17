@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} · SyncthingManager{% endblock %}
+{% block content %}
+<header class="page-head"><h1>{{ title }}</h1>
+  <a class="btn" href="/i/{{ iid }}?tab=settings">Back</a></header>
+<form class="form edit" method="post" action="{{ action }}" autocomplete="off">
+<fieldset><legend>{{ title }}</legend>
+{% if section == "general" %}
+  <label>Device name <input name="name" value="{{ o.name }}"></label>
+{% elif section == "connections" %}
+  <label>Listen addresses (one per line) <textarea name="listenAddresses" rows="3" class="mono">{{ lists.listenAddresses }}</textarea></label>
+  <label>Global announce servers (one per line) <textarea name="globalAnnounceServers" rows="3" class="mono">{{ lists.globalAnnounceServers }}</textarea></label>
+  {% for k in ("globalAnnounceEnabled", "localAnnounceEnabled", "relaysEnabled", "natEnabled") %}
+  <label class="check"><input type="checkbox" name="{{ k }}" {{ 'checked' if o[k] }}> {{ k }}</label>
+  {% endfor %}
+{% elif section == "bandwidth" %}
+  {% for k in ("maxSendKbps", "maxRecvKbps") %}
+  <label>{{ k }} <input type="number" name="{{ k }}" value="{{ o[k] }}"></label>
+  {% endfor %}
+  <label class="check"><input type="checkbox" name="limitBandwidthInLan" {{ 'checked' if o.limitBandwidthInLan }}> limitBandwidthInLan</label>
+{% elif section == "gui" %}
+  <label>User <input name="user" value="{{ o.user }}"></label>
+  <label>Password <input type="password" name="password" value="" autocomplete="new-password" placeholder="leave blank to keep unchanged"></label>
+  <label>Theme <select name="theme">{% for t in themes %}<option {{ 'selected' if t == o.theme }}>{{ t }}</option>{% endfor %}</select></label>
+  <p class="muted small">Read-only (changing these would disconnect the manager):</p>
+  <dl class="muted small">{% for k, v in readonly %}<dt>{{ k }}</dt><dd class="mono">{{ v }}</dd>{% endfor %}</dl>
+{% elif section == "defaults-folder" %}
+  <label>Label <input name="label" value="{{ o.label }}"></label>
+  <label>Path <input name="path" value="{{ o.path }}"></label>
+  <label>Type <select name="type">{% for t in types %}<option {{ 'selected' if t == o.type }}>{{ t }}</option>{% endfor %}</select></label>
+  <label class="check"><input type="checkbox" name="paused" {{ 'checked' if o.paused }}> Paused</label>
+{% elif section == "defaults-device" %}
+  <label>Addresses (one per line) <textarea name="addresses" rows="3" class="mono">{{ (o.addresses or [])|join("\n") }}</textarea></label>
+  <label>Compression <select name="compression">{% for t in compression %}<option {{ 'selected' if t == o.compression }}>{{ t }}</option>{% endfor %}</select></label>
+  {% for k in ("introducer", "autoAcceptFolders", "paused") %}
+  <label class="check"><input type="checkbox" name="{{ k }}" {{ 'checked' if o[k] }}> {{ k }}</label>
+  {% endfor %}
+  {% for k in ("maxSendKbps", "maxRecvKbps") %}
+  <label>{{ k }} <input type="number" name="{{ k }}" value="{{ o[k] or 0 }}"></label>
+  {% endfor %}
+{% elif section == "defaults-ignores" %}
+  <label>Patterns (one per line) <textarea name="lines" rows="8" class="mono">
+{{ text }}</textarea></label>
+{% endif %}
+</fieldset>
+{% if adv is defined %}{% include "_adv.html" %}{% endif %}
+<div class="row"><button class="btn primary" type="submit">Preview changes</button></div>
+</form>
+{% endblock %}
