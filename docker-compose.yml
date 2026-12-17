@@ -1,0 +1,14 @@
+services:
+  app:
+    build:
+      context: .
+      args:
+        INSTALL_DEV: "1"
+    network_mode: host
+    environment:
+      SM_PORT: "8400"
+      SM_DB_PATH: /data/manager.db
+    volumes:
+      - ./data:/data
+      - ./:/src
+    working_dir: /src
