@@ -1,0 +1,12 @@
+<fieldset><legend>Advanced</legend>
+{% for a in adv %}
+  <input type="hidden" name="_adv" value="{{ a.name }}">
+  <label class="{{ 'check' if a.kind == 'bool' }}{{ ' changed' if a.changed }}">
+    {% if a.kind == 'bool' %}<input type="checkbox" name="adv__{{ a.name }}" {{ 'checked' if a.value }}> {{ a.name }}
+    {% else %}<span>{{ a.name }}</span>
+      <input type="{{ 'number' if a.kind == 'number' else 'text' }}" {% if a.kind == 'number' %}step="any"{% endif %} name="adv__{{ a.name }}" value="{{ a.value }}">
+    {% endif %}
+    {% if a.changed %}<small class="hint">changed from default: {{ a.default }}</small>{% endif %}
+  </label>
+{% else %}<p class="muted small">No further scalar fields.</p>{% endfor %}
+</fieldset>

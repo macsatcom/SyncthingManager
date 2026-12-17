@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}{{ inst.name }} · SyncthingManager{% endblock %}
+{% block content %}
+<header class="page-head"><h1>{{ inst.name }}</h1></header>
+{% if flash %}<p class="flash">{{ flash }}</p>{% endif %}
+{% if st and st.error %}<p class="err">{{ st.error }}</p>{% endif %}
+<h2>Folders</h2>
+<table><tbody>
+{% for f in folders %}<tr><td><a href="/i/{{ inst.id }}/folders/{{ f.id|urlencode }}">{{ f.label or f.id }}</a>
+  <div class="muted small mono">{{ f.id }}</div></td><td class="mono small">{{ f.path }}</td></tr>
+{% else %}<tr><td class="muted">No folders.</td></tr>{% endfor %}
+</tbody></table>
+<h2>Devices</h2>
+<table><tbody>
+{% for d in devices %}<tr><td>{% if d.self %}{{ d.name }} <span class="muted">(this instance)</span>
+  {% else %}<a href="/i/{{ inst.id }}/devices/{{ d.id|urlencode }}">{{ d.name }}</a>{% endif %}
+  <div class="muted small mono">{{ d.id[:7] }}</div></td></tr>
+{% else %}<tr><td class="muted">No devices.</td></tr>{% endfor %}
+</tbody></table>
+{% endblock %}

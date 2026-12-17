@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Preview · SyncthingManager{% endblock %}
+{% block content %}
+<header class="page-head"><h1>{{ 'Error' if error else 'Review changes' }}{% if title %} <span class="muted small">{{ title }}</span>{% endif %}</h1></header>
+{% if error %}
+<p class="err"><strong>{{ kind }}</strong>: {{ error }}</p>
+<a class="btn" href="javascript:history.back()">Back</a>
+{% elif not rows %}
+<p class="muted">No changes.</p>
+<a class="btn" href="{{ back }}">Back</a>
+{% else %}
+<table class="folder-diff diff">
+  <thead><tr><th>Path</th><th>Before</th><th>After</th></tr></thead>
+  <tbody>{% for r in rows %}
+  <tr><td class="mono">{{ r.path }}</td><td class="mono del">{{ r.before|tojson }}</td><td class="mono add">{{ r.after|tojson }}</td></tr>
+  {% endfor %}</tbody>
+</table>
+<form method="post" action="{{ action }}" class="row" style="margin-top:1rem">
+  {% for k, v in hidden %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+  <button class="btn primary" type="submit">Apply</button>
+  <a class="btn" href="{{ back }}">Cancel</a>
+</form>
+{% endif %}
+{% endblock %}

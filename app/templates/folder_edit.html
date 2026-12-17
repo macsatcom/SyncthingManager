@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Folder {{ f.label or f.id }} · SyncthingManager{% endblock %}
+{% block content %}
+<header class="page-head"><h1>Folder: {{ f.label or f.id }} <span class="muted small mono">{{ f.id }}</span></h1>
+  <a class="btn" href="/i/{{ iid }}">Back</a></header>
+<form class="form edit" method="post" action="/i/{{ iid }}/folders/{{ f.id|urlencode }}/preview">
+<fieldset><legend>Basics</legend>
+  <label>Label <input name="label" value="{{ f.label }}"></label>
+  <label>Path <input name="path" value="{{ f.path }}"></label>
+  <label class="{{ 'changed' if 'type' in changed }}">Type <select name="type">
+    {% for t in types %}<option {{ 'selected' if t == f.type }}>{{ t }}</option>{% endfor %}</select>
+    {% if 'type' in changed %}<small class="hint">changed from default: {{ default.type }}</small>{% endif %}</label>
+  <label class="check {{ 'changed' if 'paused' in changed }}"><input type="checkbox" name="paused" {{ 'checked' if f.paused }}> Paused
+    {% if 'paused' in changed %}<small class="hint">changed from default: {{ default.paused }}</small>{% endif %}</label>
+</fieldset>
+<fieldset><legend>Sharing</legend>
+  {% for c in cands %}
+  <label class="check"><input type="checkbox" name="devices" value="{{ c.id }}" {{ 'checked' if c.checked }}> {{ c.name }}
+    <span class="muted small mono">{{ c.id[:7] }}</span></label>
+  {% else %}<p class="muted small">No other devices known to this instance.</p>{% endfor %}
+</fieldset>
+<fieldset><legend>Versioning</legend>
+  <label>Type <select name="v_type">
+    {% for t in vtypes %}<option value="{{ t }}" {{ 'selected' if t == (f.versioning.type if f.versioning else '') }}>{{ t or 'none' }}</option>{% endfor %}</select></label>
+  <label>Params (key=value per line) <textarea name="v_params" rows="3">{{ vparams }}</textarea></label>
+  <label>Cleanup interval (s) <input type="number" name="v_cleanup" value="{{ f.versioning.cleanupIntervalS if f.versioning else 0 }}"></label>
+</fieldset>
+{% if ignores is not none %}
+<fieldset><legend>Ignores</legend>
+  <label>Patterns (one per line) <textarea name="ignores" rows="5" class="mono">{{ ignores }}</textarea></label>
+</fieldset>
+{% else %}<fieldset><legend>Ignores</legend><p class="muted small">Ignore patterns unavailable.</p></fieldset>{% endif %}
+{% include "_adv.html" %}
+<div class="row"><button class="btn primary" type="submit">Preview changes</button></div>
+</form>
+{% endblock %}

@@ -36,3 +36,12 @@ h2{font-size:1.1rem;margin:1.5rem 0 .6rem}
 .pill.warn{background:#fff3d6;color:#8a6100}
 .pill.st-idle{background:var(--okbg);color:var(--ok)}.pill.st-syncing,.pill.st-scanning,.pill.st-sync-preparing,.pill.st-scan-waiting{background:#e3ecfb;color:var(--accent)}.pill.st-error{background:var(--badbg);color:var(--bad)}
 .matrix td,.matrix th{text-align:center}.matrix td:first-child,.matrix th:first-child{text-align:left}
+fieldset{border:1px solid var(--line);border-radius:8px;padding:.8rem 1rem;display:flex;flex-direction:column;gap:.6rem;background:var(--panel)}
+legend{font-weight:600;padding:0 .4rem}
+textarea,select{padding:.45rem .6rem;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--text);font:inherit}
+.form.edit{max-width:640px}
+label.changed{border-left:3px solid var(--accent);padding-left:.5rem}
+.hint{color:var(--accent);font-weight:400}
+.flash{background:var(--okbg);color:var(--ok);padding:.5rem .8rem;border-radius:6px}
+.diff td.del{background:var(--badbg)}.diff td.add{background:var(--okbg)}
+a.plain{text-decoration:none}

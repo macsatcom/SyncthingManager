@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Device {{ d.name or d.deviceID[:7] }} · SyncthingManager{% endblock %}
+{% block content %}
+<header class="page-head"><h1>Device: {{ d.name or d.deviceID[:7] }} <span class="muted small mono">{{ d.deviceID[:7] }}</span></h1>
+  <a class="btn" href="/i/{{ iid }}">Back</a></header>
+<form class="form edit" method="post" action="/i/{{ iid }}/devices/{{ d.deviceID|urlencode }}/preview">
+<fieldset><legend>Basics</legend>
+  <label>Name <input name="name" value="{{ d.name }}"></label>
+  <label>Addresses (one per line) <textarea name="addresses" rows="3" class="mono">{{ d.addresses|join("\n") }}</textarea></label>
+  <label class="{{ 'changed' if 'compression' in changed }}">Compression <select name="compression">
+    {% for t in compression %}<option {{ 'selected' if t == d.compression }}>{{ t }}</option>{% endfor %}</select>
+    {% if 'compression' in changed %}<small class="hint">changed from default: {{ defaults.compression }}</small>{% endif %}</label>
+  {% for k in ("introducer", "autoAcceptFolders", "paused") %}
+  <label class="check {{ 'changed' if k in changed }}"><input type="checkbox" name="{{ k }}" {{ 'checked' if d[k] }}> {{ k }}
+    {% if k in changed %}<small class="hint">changed from default: {{ defaults[k] }}</small>{% endif %}</label>
+  {% endfor %}
+  {% for k in ("maxSendKbps", "maxRecvKbps") %}
+  <label class="{{ 'changed' if k in changed }}">{{ k }} <input type="number" name="{{ k }}" value="{{ d[k] }}">
+    {% if k in changed %}<small class="hint">changed from default: {{ defaults[k] }}</small>{% endif %}</label>
+  {% endfor %}
+</fieldset>
+{% include "_adv.html" %}
+<div class="row"><button class="btn primary" type="submit">Preview changes</button></div>
+</form>
+{% endblock %}

@@ -6,8 +6,9 @@
   <tr><td><strong>{{ r.folder.label }}</strong><div class="muted small mono">{{ r.folder.folder_id }}</div></td>
     {% for c in r.cells %}
     <td>{% if not c %}<span class="muted">—</span>
-      {% elif c.state %}<span class="pill st-{{ c.state }}" title="{{ c.path }}">{{ c.state }}</span>
+      {% elif c.state %}{% if c.instance_id is not none %}<a href="/i/{{ c.instance_id }}/folders/{{ r.folder.folder_id|urlencode }}" class="plain">{% endif %}<span class="pill st-{{ c.state }}" title="{{ c.path }}">{{ c.state }}</span>{% if c.instance_id is not none %}</a>{% endif %}
         {% if c.need_bytes %}<div class="small muted">{{ c.need_bytes|human_bytes }} needed</div>{% endif %}
+      {% elif c.instance_id is not none and c.path is not none %}<a href="/i/{{ c.instance_id }}/folders/{{ r.folder.folder_id|urlencode }}" class="muted" title="{{ c.path }}">shared</a>
       {% else %}<span class="muted" title="{{ c.path or '' }}">shared</span>{% endif %}</td>
     {% endfor %}
   </tr>

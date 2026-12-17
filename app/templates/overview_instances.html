@@ -3,7 +3,7 @@
 <div class="cards">
 {% for r in rows %}{% set st = r.st %}
   <div class="card inst">
-    <div class="row between"><strong>{{ r.inst.name }}</strong>
+    <div class="row between"><a href="/i/{{ r.inst.id }}"><strong>{{ r.inst.name }}</strong></a>
       {% if st and st.online %}<span class="pill ok">online</span>{% else %}<span class="pill bad">down</span>{% endif %}</div>
     <div class="muted small">{{ st.version if st and st.version else "–" }}
       · {% if st and st.uptime is not none %}{{ st.uptime // 3600 }}h {{ (st.uptime % 3600) // 60 }}m{% else %}–{% endif %}</div>
