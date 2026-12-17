@@ -51,5 +51,6 @@ UI → Notifications → Channels. Each channel is enabled per notification type
 Open http://127.0.0.1:9922/v1/qrcodelink?device_name=syncthingmanager and scan it in the Signal app (Settings → Linked devices).
 Add a Signal channel: API URL `http://127.0.0.1:9922` (the app uses host networking), from = your number, to = recipient number(s)
 (one per line). Sending to yourself shows up as "Note to Self".
+Group recipients are `group.<id>`; ids containing `+` or `/` (some base64 ids) can't be used via Apprise.
 
 **Custom:** any [Apprise URL](https://github.com/caronc/apprise/wiki).

@@ -108,6 +108,8 @@ async def settings_save(request: Request):
 
 TG_TOKEN = re.compile(r"^\d+:[A-Za-z0-9_-]+$")
 PHONE = re.compile(r"^\+\d{6,15}$")
+TG_CHAT = re.compile(r"^(-?\d+|@\w+)(:\d+)?$")
+SIGNAL_GROUP = re.compile(r"^(group\.)?[a-z0-9_=-]+$", re.I)
 KINDS = {"telegram": "Telegram", "signal": "Signal", "apprise": "Custom (Apprise URL)"}
 
 
@@ -143,7 +145,7 @@ def _build(kind: str, form, old: ChannelDef | None) -> tuple[str | None, list[st
             token = unquote(urlsplit(old.url).netloc)
         if not TG_TOKEN.match(token):
             errors.append("Bot token looks invalid (expected 123456:ABC...).")
-        if not vals["chat_id"] or re.search(r"[\s/]", vals["chat_id"]):
+        if not TG_CHAT.match(vals["chat_id"]):
             errors.append("Chat id is required.")
         if not errors:
             url = telegram_url(token, vals["chat_id"])
@@ -151,7 +153,7 @@ def _build(kind: str, form, old: ChannelDef | None) -> tuple[str | None, list[st
         api = urlsplit(vals["api"])
         if api.scheme not in ("http", "https") or not api.hostname or api.path not in ("", "/"):
             errors.append("API URL must be http(s)://host[:port].")
-        ok_id = lambda x: bool(PHONE.match(x) or re.match(r"^group\.[\w=+-]+$", x))  # noqa: E731
+        ok_id = lambda x: bool(PHONE.match(x) or (x.lower().startswith("group.") and SIGNAL_GROUP.match(x)))  # noqa: E731
         if not PHONE.match(vals["from_no"]):
             errors.append("From must be a number like +4512345678.")
         to = [x.strip() for x in vals["to"].splitlines() if x.strip()]

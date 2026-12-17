@@ -68,7 +68,7 @@ async def test_apprise_channel_send_formats_title_body_type():
 
 async def test_apprise_channel_failure_raises():
     FakeApprise.result = False
-    with pytest.raises(Exception):
+    with pytest.raises(RuntimeError):
         await AppriseChannel("x", "u").send(n())
     ok, msg = await AppriseChannel("x", "u").test()
     assert not ok
@@ -123,3 +123,47 @@ async def test_runner_dispatches_to_enabled_apprise_channels(tmp_path):
     await r.tick()
     assert [u for u, _ in sent] == ["x://on"]
     assert ns.list_notifications()[0].channels == [f"ch:{on.id}", "ui"]
+
+
+async def test_dispatch_concurrent_and_isolated():
+    from app.notify.channels import Dispatcher
+
+    class Slow:
+        name = "slow"
+
+        async def send(self, x):
+            await asyncio.sleep(0.5)
+
+    class Fast:
+        name = "fast"
+
+        def __init__(self):
+            self.got = []
+
+        async def send(self, x):
+            self.got.append(x)
+
+    class Bad:
+        name = "bad"
+
+        async def send(self, x):
+            raise RuntimeError("boom")
+
+    class UI:
+        name = "ui"
+
+        def __init__(self):
+            self.rows = []
+
+        async def send(self, x):
+            self.rows.append(x)
+
+    fast, ui = Fast(), UI()
+    d = Dispatcher({"slow": Slow(), "fast": fast, "bad": Bad(), "ui": ui})
+    ns = [Notification(i, "folder_error", "error", 1, "B", None, None, f"k{i}", "t", "x",
+                       False, False, ["slow", "fast", "bad", "ui"]) for i in range(5)]
+    t = time.monotonic()
+    await d.dispatch(ns)
+    assert time.monotonic() - t < 1
+    assert len(fast.got) == 5 and len(ui.rows) == 5
+    assert all(r.channels == ["slow", "fast", "ui"] for r in ui.rows)

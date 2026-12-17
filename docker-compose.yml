@@ -14,7 +14,7 @@ services:
     working_dir: /src
 
   signal-api:
-    image: bbernhard/signal-cli-rest-api
+    image: bbernhard/signal-cli-rest-api:0.102
     profiles: ["signal"]
     environment:
       MODE: native

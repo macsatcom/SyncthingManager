@@ -176,3 +176,23 @@ def test_feed_maps_channel_names(env):
         1, "folder_error", "error", 0, "", None, None, "k", "T", "x", False, False, ["ui", f"ch:{cid}", "ch:999"]))
     t = c.get("/notifications").text
     assert "MyTelegram" in t and "deleted channel" in t
+
+
+def test_telegram_chat_id_validation(env):
+    app, c = env
+    for ok in ("-1001234567890", "12345", "@mychan", "-100123:5"):
+        assert mk_tg(c, name="n" + ok, chat=ok).status_code == 303, ok
+    for bad in ("a?b", "x#y", "", "@"):
+        assert mk_tg(c, chat=bad).status_code == 422, bad
+
+
+def test_signal_recipient_validation(env):
+    app, c = env
+
+    def sig(to):
+        return c.post("/notifications/channels/new?kind=signal", data={
+            "name": "S", "api": "http://127.0.0.1:9922", "from_no": "+4511111111", "to": to}).status_code
+    assert sig("group.AbC_d=-1\n+4522222222") == 303
+    assert sig("group.ab+cd") == 422
+    assert sig("group.ab/cd") == 422
+    assert sig("+12") == 422

@@ -108,20 +108,20 @@ class Dispatcher:
         self.channels = channels
 
     async def dispatch(self, notifs: list[Notification]) -> None:
+        pairs = [(n, name) for n in notifs for name in n.channels
+                 if name != "ui" and self.channels.get(name) is not None]
+        results = await asyncio.gather(
+            *(self.channels[name].send(n) for n, name in pairs), return_exceptions=True)
+        delivered: dict[int, list[str]] = {id(n): [] for n in notifs}
+        for (n, name), res in zip(pairs, results):
+            if isinstance(res, BaseException):
+                log.error("notification channel %s failed: %s", name, type(res).__name__)
+            else:
+                delivered[id(n)].append(name)
+        ui = self.channels.get("ui")
         for n in notifs:
-            delivered = []
-            for name in n.channels:
-                ch = self.channels.get(name)
-                if ch is None or name == "ui":
-                    continue
-                try:
-                    await ch.send(n)
-                    delivered.append(name)
-                except Exception:
-                    log.exception("notification channel %s failed", name)
-            ui = self.channels.get("ui")
             if "ui" in n.channels and ui is not None:
                 try:
-                    await ui.send(replace(n, channels=delivered + ["ui"]))
+                    await ui.send(replace(n, channels=delivered[id(n)] + ["ui"]))
                 except Exception:
                     log.exception("notification channel ui failed")
