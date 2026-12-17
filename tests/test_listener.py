@@ -1,0 +1,135 @@
+import asyncio
+
+from app.bus import EventBus
+from app.db import Instance
+from app.listener import InstanceListener
+from app.st_client import SyncthingError
+
+
+def inst():
+    return Instance(id=1, name="a", base_url="http://x", api_key="k", host_header="localhost",
+                    verify_tls=False, peer_address=None, base_folder=None)
+
+
+class Fake:
+    def __init__(self, batches=None):
+        self.batches = list(batches or [])
+        self.calls = []
+        self.since = []
+        self.fail = 0
+        self.data = {
+            "/rest/system/status": {"myID": "ME", "uptime": 5},
+            "/rest/system/version": {"version": "v2.0.0"},
+            "/rest/config": {"folders": [{"id": "f1"}], "devices": []},
+            "/rest/system/connections": {"connections": {"D1": {"connected": True}}},
+            "/rest/db/status": {"state": "idle"},
+            "/rest/cluster/pending/devices": {"D2": {}},
+            "/rest/cluster/pending/folders": {"f9": {}},
+            "/rest/config/restart-required": {"requiresRestart": True},
+        }
+
+    async def get(self, path, **params):
+        self.calls.append((path, params))
+        if self.fail:
+            self.fail -= 1
+            raise SyncthingError("down", "unreachable")
+        return self.data[path]
+
+    async def events(self, since, timeout=60):
+        self.since.append(since)
+        if self.fail:
+            self.fail -= 1
+            raise SyncthingError("down", "unreachable")
+        if self.batches:
+            return self.batches.pop(0)
+        await asyncio.sleep(0.01)
+        return []
+
+    async def aclose(self):
+        pass
+
+
+def mk(fake, sleeps=None):
+    async def sleep(s):
+        if sleeps is not None:
+            sleeps.append(s)
+        await asyncio.sleep(0)
+    return InstanceListener(inst(), EventBus(), client=fake, sleep=sleep)
+
+
+async def test_initial_resync_populates_state():
+    l = mk(Fake())
+    q = l.bus.subscribe()
+    await l.resync()
+    s = l.state
+    assert s.online and s.error is None
+    assert (s.my_id, s.version, s.uptime) == ("ME", "v2.0.0", 5)
+    assert s.connections == {"D1": {"connected": True}}
+    assert s.folder_status == {"f1": {"state": "idle"}}
+    assert s.pending_devices == {"D2": {}} and s.pending_folders == {"f9": {}}
+    assert s.restart_required is True
+    assert q.get_nowait()["type"] == "state"
+
+
+async def test_event_id_reset_triggers_resync():
+    f = Fake(batches=[[{"id": 3, "type": "Foo", "data": {}}], [{"id": 1, "type": "Foo", "data": {}}]])
+    l = mk(f)
+    await l.resync()
+    await l.poll_once()
+    assert l.state.last_event_id == 3
+    n = len(f.calls)
+    await l.poll_once()
+    assert len(f.calls) > n
+    assert l.state.last_event_id == 0
+    await l.poll_once()
+    assert f.since[-1] == 0
+
+
+async def test_unreachable_sets_offline_and_retries():
+    f = Fake()
+    f.fail = 4
+    sleeps = []
+    l = mk(f, sleeps)
+    l.start()
+    for _ in range(50):
+        await asyncio.sleep(0.01)
+        if l.state.online:
+            break
+    await l.stop()
+    assert sleeps[:3] == [1, 2, 4]
+    assert l.state.online
+
+
+async def test_backoff_caps_at_30():
+    f = Fake()
+    f.fail = 10**6
+    sleeps = []
+    l = mk(f, sleeps)
+    l.start()
+    for _ in range(100):
+        await asyncio.sleep(0)
+    await l.stop()
+    assert max(sleeps) == 30 and not l.state.online and l.state.error
+
+
+async def test_relevant_events_trigger_partial_refresh():
+    f = Fake(batches=[[
+        {"id": 1, "type": "ConfigSaved", "data": {}},
+        {"id": 2, "type": "PendingDevicesChanged", "data": {}},
+        {"id": 3, "type": "FolderSummary", "data": {"folder": "f1", "summary": {"state": "syncing"}}},
+        {"id": 4, "type": "DeviceDisconnected", "data": {}},
+    ]])
+    l = mk(f)
+    q = l.bus.subscribe()
+    f.data["/rest/config"] = {"folders": [], "devices": [1]}
+    f.data["/rest/system/connections"] = {"connections": {}}
+    await l.poll_once()
+    assert l.state.config == {"folders": [], "devices": [1]}
+    assert l.state.pending_devices == {"D2": {}}
+    assert l.state.folder_status["f1"] == {"state": "syncing"}
+    assert l.state.connections == {}
+    assert l.state.last_event_id == 4
+    types = []
+    while not q.empty():
+        types.append(q.get_nowait()["type"])
+    assert "ConfigSaved" in types and "state" in types

@@ -1,17 +1,32 @@
 import os
+from contextlib import asynccontextmanager
 
 import uvicorn
 from fastapi import FastAPI
 
+from app.bus import EventBus
 from app.db import InstanceStore
+from app.listener import start_listener, stop_listener
 from app.settings import Settings
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
-    app = FastAPI(title="SyncthingManager")
+    store = InstanceStore(settings.db_path)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        for i in store.list():
+            start_listener(app, i)
+        yield
+        for iid in list(app.state.listeners):
+            await stop_listener(app, iid)
+
+    app = FastAPI(title="SyncthingManager", lifespan=lifespan)
     app.state.settings = settings
-    app.state.store = InstanceStore(settings.db_path)
+    app.state.store = store
+    app.state.bus = EventBus()
+    app.state.listeners = {}
 
     @app.get("/healthz")
     def healthz():
