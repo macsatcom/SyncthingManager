@@ -1,5 +1,6 @@
 import copy
 import secrets
+import time
 from urllib.parse import quote
 
 from fastapi import APIRouter, HTTPException, Request
@@ -20,6 +21,8 @@ CONN_COVERED = {"listenAddresses", "globalAnnounceServers", "globalAnnounceEnabl
 BW_COVERED = {"maxSendKbps", "maxRecvKbps", "limitBandwidthInLan"}
 GUI_READONLY = ("address", "useTLS", "apiKey", "authMode")
 THEMES = ["default", "dark", "black", "light"]
+TOKEN_TTL = 600
+TOKEN_CAP = 32
 MASK = "\u2022\u2022\u2022"
 
 
@@ -36,7 +39,8 @@ def _build_connections(old, form, ctx):
         if k in form and _lines(form[k]) != (old.get(k) or []):
             new[k] = _lines(form[k])
     for k in ("globalAnnounceEnabled", "localAnnounceEnabled", "relaysEnabled", "natEnabled"):
-        new[k] = k in form
+        if k in old:
+            new[k] = k in form
     return new
 
 
@@ -44,7 +48,8 @@ def _build_bandwidth(old, form, ctx):
     new = copy.deepcopy(old)
     for k in ("maxSendKbps", "maxRecvKbps"):
         new[k] = _int(form, k, old.get(k, 0))
-    new["limitBandwidthInLan"] = "limitBandwidthInLan" in form
+    if "limitBandwidthInLan" in old:
+        new["limitBandwidthInLan"] = "limitBandwidthInLan" in form
     return new
 
 
@@ -148,7 +153,13 @@ async def _run(request: Request, iid: int, section: str, apply: bool):
     notice = None
     try:
         form = await request.form()
-        pw = pending.pop(form.get("password_token"), None) if form.get("password_token") else None
+        pw = None
+        if form.get("password_token"):
+            ent = pending.pop(form["password_token"], None)
+            if ent and ent[0] == iid and section == "gui" and time.monotonic() - ent[2] <= TOKEN_TTL:
+                pw = ent[1]
+            elif apply and not form.get("password"):
+                raise FormError("The pending password expired or is invalid; please re-enter the password.")
         pw = form.get("password") or pw
         path = _path(section, l.state.my_id)
         old = await l.client.get(path) or {}
@@ -162,7 +173,12 @@ async def _run(request: Request, iid: int, section: str, apply: bool):
         if apply and form.get("fingerprint") != fp:
             apply, notice = False, "Configuration changed since preview \u2014 please review again."
         if apply and rows:
-            await l.client.put(path, new)
+            try:
+                await l.client.put(path, new)
+            except SyncthingError as e:
+                if pw and not form.get("password"):
+                    raise SyncthingError(f"{e} (please re-enter the password and try again)", e.kind) from e
+                raise
             restart = False
             try:
                 restart = bool(((await l.client.get("/rest/config/restart-required")) or {}).get("requiresRestart"))
@@ -178,7 +194,12 @@ async def _run(request: Request, iid: int, section: str, apply: bool):
     hidden = [(k, v) for k, v in form.multi_items() if k not in ("fingerprint", "password", "password_token")]
     if pw:
         tok = secrets.token_urlsafe(16)
-        pending[tok] = pw
+        now = time.monotonic()
+        for k in [k for k, v in pending.items() if now - v[2] > TOKEN_TTL]:
+            del pending[k]
+        while len(pending) >= TOKEN_CAP:
+            del pending[min(pending, key=lambda k: pending[k][2])]
+        pending[tok] = (iid, pw, now)
         hidden.append(("password_token", tok))
     hidden.append(("fingerprint", fp))
     return templates.TemplateResponse(request, "preview.html", {

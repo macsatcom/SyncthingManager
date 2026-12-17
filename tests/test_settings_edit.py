@@ -212,3 +212,59 @@ def test_offline_instance_error_not_500(env):
 def test_unknown_section_404(env):
     c, _, iid, _ = env
     assert c.get(f"/i/{iid}/settings/nope").status_code == 404
+
+
+def _preview_tok(c, iid):
+    pv = c.post(f"/i/{iid}/settings/gui/preview", data={"user": "u", "theme": "default", "password": "hunter2"})
+    fp = re.search(r'name="fingerprint" value="([0-9a-f]+)"', pv.text).group(1)
+    return re.search(r'name="password_token" value="([^"]+)"', pv.text).group(1), fp
+
+
+def test_token_scoped_to_instance(env):
+    c, fc, iid, app = env
+    other = app.state.store.add(Instance(None, "beta", "http://y:1", "k"))
+    app.state.listeners[other.id] = FL(fc)
+    tok, fp = _preview_tok(c, iid)
+    r = c.post(f"/i/{other.id}/settings/gui/apply", data={"user": "u", "theme": "default",
+                                                         "password_token": tok, "fingerprint": fp})
+    assert not fc.calls and "re-enter" in r.text.lower()
+
+
+def test_token_expired(env, monkeypatch):
+    import app.routes.settings_edit as se
+    c, fc, iid, app = env
+    tok, fp = _preview_tok(c, iid)
+    t = se.time.monotonic()
+    monkeypatch.setattr(se.time, "monotonic", lambda: t + 601)
+    r = c.post(f"/i/{iid}/settings/gui/apply", data={"user": "u", "theme": "default",
+                                                    "password_token": tok, "fingerprint": fp})
+    assert not fc.calls and "re-enter" in r.text.lower()
+
+
+def test_token_cap(env):
+    c, fc, iid, app = env
+    for _ in range(40):
+        _preview_tok(c, iid)
+    assert len(app.state.pending_pw) == 32
+
+
+def test_checkbox_missing_key_not_added(env):
+    c, fc, iid, _ = env
+    del fc.d["/rest/config/options"]["natEnabled"]
+    del fc.d["/rest/config/options"]["limitBandwidthInLan"]
+    go(c, iid, "connections", {"listenAddresses": "default", "globalAnnounceServers": "default",
+                               "globalAnnounceEnabled": "on", "localAnnounceEnabled": "on", "relaysEnabled": "on"})
+    go(c, iid, "bandwidth", {"maxSendKbps": "5", "maxRecvKbps": "0"})
+    assert all("natEnabled" not in j and "limitBandwidthInLan" not in j for _, j in fc.calls)
+
+
+def test_apply_failure_mentions_reenter(env):
+    c, fc, iid, _ = env
+    tok, fp = _preview_tok(c, iid)
+
+    async def boom(path, json):
+        raise SyncthingError("offline", "unreachable")
+    fc.put = boom
+    r = c.post(f"/i/{iid}/settings/gui/apply", data={"user": "u", "theme": "default",
+                                                    "password_token": tok, "fingerprint": fp})
+    assert "re-enter" in r.text.lower()
