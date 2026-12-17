@@ -27,6 +27,8 @@ class Fake:
             "/rest/cluster/pending/devices": {"D2": {}},
             "/rest/cluster/pending/folders": {"f9": {}},
             "/rest/config/restart-required": {"requiresRestart": True},
+            "/rest/system/error": {"errors": None},
+            "/rest/folder/errors": {"folder": "f1", "errors": None, "page": 1, "perpage": 100000},
         }
 
     async def get(self, path, **params):
@@ -155,3 +157,40 @@ async def test_resync_sets_last_event_id_to_latest():
     await l.resync()
     assert l.state.last_event_id == 42
     assert ("/rest/events", {"since": 0, "limit": 1, "timeout": 0}) in f.calls
+
+
+def _err_data(f):
+    f.data["/rest/system/error"] = {"errors": [{"when": "t", "message": "m"}]}
+    f.data["/rest/system/status"] = {
+        "myID": "ME", "uptime": 5,
+        "connectionServiceStatus": {"tcp://:22000": {"error": "bind"}, "quic://:22000": {"error": None}},
+        "discoveryStatus": {"global": {"error": "x"}, "local": {"error": None}},
+    }
+    f.data["/rest/folder/errors"] = {"folder": "f1", "errors": [{"path": "a", "error": "e"}, {"path": "b", "error": "e"}]}
+    f.data["/rest/config"] = {"folders": [{"id": "f1"}], "devices": [], "gui": {"user": ""}}
+
+
+async def test_resync_fetches_error_data():
+    f = Fake()
+    _err_data(f)
+    l = mk(f)
+    await l.resync()
+    s = l.state
+    assert s.system_errors == [{"when": "t", "message": "m"}]
+    assert s.listener_errors == {"tcp://:22000": "bind"}
+    assert s.discovery_errors == {"global": "x"} and s.discovery_total == 2
+    assert s.gui_no_password is True
+    assert s.failed_items["f1"][0].count == 2
+    assert ("/rest/folder/errors", {"folder": "f1", "perpage": 100000}) in f.calls
+
+
+async def test_folder_errors_event_refreshes_that_folder():
+    f = Fake(batches=[[{"id": 2, "type": "FolderErrors", "data": {"folder": "f1", "errors": []}}]])
+    _err_data(f)
+    l = mk(f)
+    await l.resync()
+    f.data["/rest/folder/errors"] = {"errors": None}
+    f.calls.clear()
+    await l.poll_once()
+    assert l.state.failed_items["f1"] == []
+    assert [c for c in f.calls if c[0] == "/rest/folder/errors"] == [("/rest/folder/errors", {"folder": "f1", "perpage": 100000})]

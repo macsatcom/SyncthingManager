@@ -4,6 +4,7 @@ import logging
 from app.bus import EventBus
 from app.db import Instance
 from app.st_client import SyncthingClient, SyncthingError
+from app.issues import group_failed_items
 from app.state import InstanceState
 
 log = logging.getLogger(__name__)
@@ -21,6 +22,31 @@ class InstanceListener:
 
     def _pub(self, type_: str, data=None) -> None:
         self.bus.publish({"instance_id": self.instance.id, "type": type_, "data": data if data is not None else {}})
+
+    async def _refresh_folder_errors(self, folder_id: str) -> None:
+        try:
+            r = await self.client.get("/rest/folder/errors", folder=folder_id, perpage=100000)
+        except SyncthingError as e:
+            if e.kind != "http":
+                raise
+            return
+        self.state.failed_items[folder_id] = group_failed_items((r or {}).get("errors"))
+
+    async def refresh_errors(self, status: dict | None = None) -> None:
+        g, s = self.client.get, self.state
+        s.system_errors = list(((await g("/rest/system/error")) or {}).get("errors") or [])
+        if status is None:
+            status = await g("/rest/system/status")
+        status = status or {}
+        s.listener_errors = {k: v["error"] for k, v in (status.get("connectionServiceStatus") or {}).items()
+                             if v.get("error")}
+        disc = status.get("discoveryStatus") or {}
+        s.discovery_total = len(disc)
+        s.discovery_errors = {k: v["error"] for k, v in disc.items() if v.get("error")}
+        folders = [f["id"] for f in (s.config or {}).get("folders", [])]
+        for fid in folders:
+            await self._refresh_folder_errors(fid)
+        s.failed_items = {k: v for k, v in s.failed_items.items() if k in folders}
 
     async def resync(self) -> None:
         g = self.client.get
@@ -51,6 +77,8 @@ class InstanceListener:
         s.pending_devices = pdev or {}
         s.pending_folders = pfol or {}
         s.restart_required = bool((rr or {}).get("requiresRestart"))
+        s.gui_no_password = not ((config or {}).get("gui") or {}).get("user")
+        await self.refresh_errors(status)
         s.online, s.error = True, None
         self._needs_resync = False
         self._pub("state")
@@ -59,10 +87,13 @@ class InstanceListener:
         t, d, g, s = ev.get("type"), ev.get("data") or {}, self.client.get, self.state
         if t == "ConfigSaved":
             s.config = await g("/rest/config")
+            s.gui_no_password = not ((s.config or {}).get("gui") or {}).get("user")
             s.restart_required = bool((await g("/rest/config/restart-required") or {}).get("requiresRestart"))
         elif t in ("PendingDevicesChanged", "PendingFoldersChanged"):
             s.pending_devices = await g("/rest/cluster/pending/devices") or {}
             s.pending_folders = await g("/rest/cluster/pending/folders") or {}
+        elif t == "FolderErrors" and d.get("folder"):
+            await self._refresh_folder_errors(d["folder"])
         elif t == "FolderSummary" and d.get("folder"):
             s.folder_status[d["folder"]] = d.get("summary")
         elif t in ("DeviceConnected", "DeviceDisconnected"):
@@ -84,8 +115,11 @@ class InstanceListener:
             if up is not None and s.uptime is not None and up < s.uptime:
                 s.last_event_id = 0
                 await self.resync()
-            elif up is not None:
-                s.uptime = up
+            else:
+                if up is not None:
+                    s.uptime = up
+                await self.refresh_errors(status)
+                self._pub("state")
             return
         ids = [e["id"] for e in events]
         if s.last_event_id and (min(ids) <= s.last_event_id or max(ids) < s.last_event_id):
