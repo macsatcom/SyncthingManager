@@ -278,3 +278,8 @@ def test_plan_dedupes_participants_and_caps_store(env):
     for _ in range(55):
         c.post("/wizard/preview", data=form(a, b))
     assert len(app.state.wizard_plans) == 50
+
+
+def test_preview_rejects_slash_in_folder_id(env):
+    c, a, b, *_ = env
+    assert c.post("/wizard/preview", data=form(a, b, folder_id="a/b")).status_code == 422

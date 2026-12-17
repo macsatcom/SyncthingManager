@@ -163,3 +163,10 @@ def test_pending_page_survives_defaults_failure_and_slash_ids(env):
     fa.get = None
     r = c.post(f"/pending/{a}/folders/a/b/{C}/dismiss")
     assert r.status_code == 303 and fa.calls[-1] == ("DELETE", "/rest/cluster/pending/folders", {"folder": "a/b", "device": C})
+
+
+def test_accept_folder_with_slash_in_id_is_rejected_without_writes(env):
+    # Real Syncthing: GET /rest/config/folders/a%2Fb is 404 even when the folder exists, so POSTing could clobber it.
+    c, a, b, fa, fb, app = env
+    r = c.post(f"/pending/{a}/folders/x/y/{C}/accept", data={"path": "/srv/xy"})
+    assert r.status_code == 422 and fa.calls == []

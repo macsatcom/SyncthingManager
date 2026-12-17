@@ -132,6 +132,8 @@ async def accept_folder(request: Request, iid: int, fid: str, dev: str):
             raise FormError(f"Unknown folder type '{ftype}'.")
         if not l.state.my_id:
             raise FormError("This instance's device ID is not known yet (is it online?).")
+        if "/" in fid:
+            raise FormError("Folder IDs containing '/' are not supported (Syncthing's REST API cannot address them safely).")
         url = f"/rest/config/folders/{quote(fid, safe='')}"
         try:
             cur = await l.client.get(url)

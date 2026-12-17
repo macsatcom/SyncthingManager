@@ -67,6 +67,8 @@ async def _plan(request: Request, form):
     label = (form.get("label") or "").strip() or fid
     if not fid or re.search(r"\s", fid):
         raise FormError("Folder ID is required and must not contain whitespace.")
+    if "/" in fid:
+        raise FormError("Folder ID must not contain '/'.")
     ids = list(dict.fromkeys(form.getlist("participants")))
     if len(ids) < 2:
         raise FormError("Select at least two participants.")

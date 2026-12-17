@@ -1,0 +1,24 @@
+# Two real Syncthing v2 instances for manual integration checks.
+# GUI: st-a http://127.0.0.1:18384 (key key-a), st-b http://127.0.0.1:28384 (key key-b).
+# Peers reach each other over the compose network: set peer_address tcp://st-a:22000 / tcp://st-b:22000.
+x-st: &st
+  image: syncthing/syncthing:2
+  environment: &env
+    STGUIADDRESS: 0.0.0.0:8384
+    STNODEFAULTFOLDER: "1"
+    STNOUPGRADE: "1"
+services:
+  st-a:
+    <<: *st
+    hostname: st-a
+    environment:
+      <<: *env
+      STGUIAPIKEY: key-a
+    ports: ["127.0.0.1:18384:8384"]
+  st-b:
+    <<: *st
+    hostname: st-b
+    environment:
+      <<: *env
+      STGUIAPIKEY: key-b
+    ports: ["127.0.0.1:28384:8384"]
