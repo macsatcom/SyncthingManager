@@ -7,7 +7,7 @@ import apprise
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from app.notify.channels import AppriseChannel, ChannelDef, mask_url, signal_url, telegram_url
+from app.notify.channels import ChannelDef, make_channel, mask_url, signal_url, sms_parse, sms_url, telegram_url
 
 from app.notify.types import DEFAULT_HOURLY_CAP, DEFAULT_RESOLVE_AFTER_S, TYPES
 from app.notify.runner import channel_keys
@@ -110,7 +110,7 @@ TG_TOKEN = re.compile(r"^\d+:[A-Za-z0-9_-]+$")
 PHONE = re.compile(r"^\+\d{6,15}$")
 TG_CHAT = re.compile(r"^(-?\d+|@\w+)(:\d+)?$")
 SIGNAL_GROUP = re.compile(r"^(group\.)?[a-z0-9_=-]+$", re.I)
-KINDS = {"telegram": "Telegram", "signal": "Signal", "apprise": "Custom (Apprise URL)"}
+KINDS = {"telegram": "Telegram", "signal": "Signal", "sms_gateway": "SMS gateway", "apprise": "Custom (Apprise URL)"}
 
 
 @router.get("/notifications/channels", response_class=HTMLResponse)
@@ -131,6 +131,8 @@ def _prefill(ch: ChannelDef | None) -> dict:
         host = u.netloc.rsplit("@", 1)[-1]
         return {"api": f"{'https' if u.scheme == 'signals' else 'http'}://{host}",
                 "from_no": parts[0] if parts else "", "to": "\n".join(parts[1:])}
+    if ch.kind == "sms_gateway":
+        return sms_parse(ch.url)
     return {}
 
 
@@ -164,6 +166,20 @@ def _build(kind: str, form, old: ChannelDef | None) -> tuple[str | None, list[st
             if old and "@" in urlsplit(old.url).netloc:
                 ui = urlsplit(old.url).netloc.rsplit("@", 1)[0]
                 url = url.replace("://", f"://{ui}@", 1)
+    elif kind == "sms_gateway":
+        api = urlsplit(vals["api"])
+        if api.scheme not in ("http", "https") or not api.hostname or api.path not in ("", "/"):
+            errors.append("Gateway URL must be http(s)://host[:port].")
+        key = g("key")
+        if not key and old:
+            key = unquote(urlsplit(old.url).netloc.rpartition("@")[0])
+        if not key:
+            errors.append("API key is required.")
+        to = [x.strip() for x in vals["to"].splitlines() if x.strip()]
+        if not to or not all(PHONE.match(x) for x in to):
+            errors.append("Recipients need one or more numbers like +4512345678, one per line.")
+        if not errors:
+            url = sms_url(f"{api.scheme}://{api.netloc}", key, to)
     else:
         url = g("url") or (old.url if old else "")
         if not url or not apprise.Apprise().add(url):
@@ -251,6 +267,6 @@ def channel_toggle(request: Request, id: int):
 @router.post("/notifications/channels/{id}/test", response_class=HTMLResponse)
 async def channel_test(request: Request, id: int):
     ch = _get(request, id)
-    ok, msg = await AppriseChannel(ch.name, ch.url).test()
+    ok, msg = await make_channel(ch).test()
     cls = "ok" if ok else "err"
     return HTMLResponse(f'<span class="{cls}">{"✓" if ok else "✗"} {html.escape(msg)}</span>')

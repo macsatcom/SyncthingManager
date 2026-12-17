@@ -10,3 +10,4 @@
 - Notifications: engine in `app/notify` (`evaluate` is pure, clock-injected); first-ever seeding is silent and waits for every listener's `first_sync_done`; state/settings/feed live in SQLite (`notify_kv`, `notifications`).
 - SSE only forwards `UI_EVENTS` (app/routes/sse.py) and events.js listeners; add new bus types to both (runner publishes `notification`).
 - Channels: user-defined Apprise channels in SQLite (`notify_channels`), keys `ui` / `ch:<id>`; only the URL is stored (secrets masked via `mask_url`, blank secret on edit keeps old). Signal via optional compose profile `signal` (`signal-api`, http://127.0.0.1:9922).
+- SMS gateway (SIM7600): kind `sms_gateway`, URL `smsgw(s)://key@host:port/+to…`; `SmsGatewayChannel` (httpx, `make_channel` factory); key never in errors/UI.

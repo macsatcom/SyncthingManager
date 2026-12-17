@@ -2,7 +2,7 @@ import asyncio
 import logging
 import time
 
-from app.notify.channels import AppriseChannel, Dispatcher
+from app.notify.channels import Dispatcher, make_channel
 from app.notify.engine import current_issues, evaluate
 from app.notify.store import NotifyStore
 
@@ -47,7 +47,7 @@ class NotifyRunner:
                 self.store.prune(now - settings.retention_days * 86400)
                 self._last_prune = now
             ui = self.dispatcher.channels.get("ui")
-            chans = {"ch:%d" % c.id: AppriseChannel(c.name, c.url)
+            chans = {"ch:%d" % c.id: make_channel(c)
                      for c in self.store.list_channels() if c.enabled}
             self.dispatcher.channels = ({"ui": ui} if ui is not None else {}) | chans
             await self.dispatcher.dispatch(notes)

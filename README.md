@@ -53,4 +53,9 @@ Add a Signal channel: API URL `http://127.0.0.1:9922` (the app uses host network
 (one per line). Sending to yourself shows up as "Note to Self".
 Group recipients are `group.<id>`; ids containing `+` or `/` (some base64 ids) can't be used via Apprise.
 
+**SMS gateway** ([sms-gateway-sim7600](https://github.com/macsatcom/sms-gateway-sim7600)):
+add an "SMS gateway" channel with the gateway URL (use the restricted port, e.g. `http://host:8007`), an API key from the gateway's
+`API_KEYS`, and recipients in international format (`+4512345678`, one per line). Messages over 160 characters are split by the gateway into several SMS.
+Test shows modem registration and signal, then sends a test SMS to every recipient.
+
 **Custom:** any [Apprise URL](https://github.com/caronc/apprise/wiki).

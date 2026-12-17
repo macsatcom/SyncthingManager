@@ -3,9 +3,10 @@ import logging
 import re
 from dataclasses import replace
 from typing import Protocol
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, unquote, urlsplit
 
 import apprise
+import httpx
 
 from app.notify.channels_def import ChannelDef  # noqa: F401
 from app.notify.engine import Notification
@@ -41,13 +42,27 @@ def signal_url(api: str, from_no: str, to: list[str]) -> str:
     return f"{scheme}://{u.netloc}/{path}"
 
 
+def sms_url(api: str, key: str, to: list[str]) -> str:
+    u = urlsplit(api if "//" in api else f"http://{api}")
+    scheme = "smsgws" if u.scheme == "https" else "smsgw"
+    path = "/".join(quote(x.strip(), safe="+") for x in to)
+    return f"{scheme}://{quote(key, safe='')}@{u.netloc}/{path}"
+
+
+def sms_parse(url: str) -> dict:
+    u = urlsplit(url)
+    host = u.netloc.rsplit("@", 1)[-1]
+    to = [unquote(x) for x in u.path.split("/") if x]
+    return {"api": f"{'https' if u.scheme == 'smsgws' else 'http'}://{host}", "to": "\n".join(to)}
+
+
 def mask_url(url: str) -> str:
     """Keep scheme and a short hint; hide token/number/credential parts."""
     m = re.match(r"^([A-Za-z][A-Za-z0-9+.-]*)://(.*)$", url)
     if not m:
         return "***"
     scheme, rest = m.groups()
-    if scheme in ("signal", "signals"):
+    if scheme in ("signal", "signals", "smsgw", "smsgws"):
         host, _, tail = rest.partition("/")
         host = host.rsplit("@", 1)[-1]
         parts = [_hide(p) for p in tail.split("/") if p]
@@ -98,6 +113,63 @@ class AppriseChannel:
             return False, "Timed out"
         except Exception as e:
             return False, f"Error: {type(e).__name__}"
+
+
+class SmsGatewayChannel:
+    def __init__(self, name: str, url: str, timeout: float = 15):
+        self.name, self.url, self.timeout = name, url, timeout
+        u = urlsplit(url)
+        self._base = f"{'https' if u.scheme == 'smsgws' else 'http'}://{u.netloc.rsplit('@', 1)[-1]}"
+        self._key = unquote(u.netloc.rpartition("@")[0])
+        self._to = [unquote(x) for x in u.path.split("/") if x]
+
+    async def _post(self, client: httpx.AsyncClient, to: str, message: str) -> bool:
+        try:
+            r = await client.post(f"{self._base}/sms/send", json={"to": to, "message": message},
+                                  headers={"X-API-Key": self._key})
+            return r.is_success and r.json().get("ok") is True
+        except Exception:
+            return False
+
+    async def _send_all(self, message: str) -> list[bool]:
+        async with httpx.AsyncClient(timeout=self.timeout) as client:
+            return list(await asyncio.gather(*(self._post(client, t, message) for t in self._to)))
+
+    async def send(self, n: Notification) -> None:
+        if n.resolved:
+            title = f"✅ [SM] {n.title}"
+        else:
+            title = f"{'⏰ ' if n.reminder else ''}[SM] {n.title}"
+        body = " · ".join(p for p in (n.instance_name, n.text) if p)
+        res = await self._send_all(f"{title}\n{body}")
+        if not all(res):
+            raise RuntimeError(f"SMS delivery failed for {self.name} ({res.count(False)}/{len(res)} recipients)")
+
+    async def test(self) -> tuple[bool, str]:
+        try:
+            try:
+                async with httpx.AsyncClient(timeout=self.timeout) as client:
+                    r = await client.get(f"{self._base}/status", headers={"X-API-Key": self._key})
+                    r.raise_for_status()
+                    d = r.json()
+                dbm = d.get("signal_dbm")
+                status = str(d.get("network_registration_text") or "Unknown")
+                if dbm is not None:
+                    status += f", {str(dbm).replace('-', '−')} dBm"
+            except Exception:
+                return False, "Gateway unreachable or status failed"
+            async with httpx.AsyncClient(timeout=self.timeout) as client:
+                res = await asyncio.gather(*(self._post(client, t, "Test from SyncthingManager") for t in self._to))
+            parts = [f"{t}: {'sent' if ok else 'failed'}" for t, ok in zip(self._to, res)]
+            return all(res), f"{status}. " + "; ".join(parts)
+        except Exception as e:
+            return False, f"Error: {type(e).__name__}"
+
+
+def make_channel(c: ChannelDef):
+    if c.kind == "sms_gateway":
+        return SmsGatewayChannel(c.name, c.url)
+    return AppriseChannel(c.name, c.url)
 
 
 class Dispatcher:

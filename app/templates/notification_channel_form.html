@@ -12,6 +12,10 @@
   <p><label>API URL <input name="api" value="{{ pre.api or 'http://127.0.0.1:9922' }}" required></label></p>
   <p><label>From (your number) <input name="from_no" value="{{ pre.from_no }}" required placeholder="+4512345678"></label></p>
   <p><label>To (one per line) <textarea name="to" rows="3" required>{{ pre.to }}</textarea></label></p>
+  {% elif kind == "sms_gateway" %}
+  <p><label>Gateway URL <input name="api" value="{{ pre.api or 'http://127.0.0.1:8007' }}" required></label></p>
+  <p><label>API key <input type="password" name="key" autocomplete="off" {{ '' if ch else 'required' }} placeholder="{{ 'unchanged — leave blank to keep' if ch else 'key from gateway API_KEYS' }}"></label></p>
+  <p><label>Recipients (one per line) <textarea name="to" rows="3" required placeholder="+4512345678">{{ pre.to }}</textarea></label></p>
   {% else %}
   <p><label>Apprise URL <input name="url" autocomplete="off" {{ '' if ch else 'required' }} placeholder="{{ 'unchanged — leave blank to keep' if ch else 'e.g. ntfy://topic' }}"></label></p>
   {% endif %}
