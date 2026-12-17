@@ -113,3 +113,8 @@ def test_untrusted_message_escaped(env):
     c, a, b, app, sa = env
     f = c.get("/errors/fragment").text
     assert "<script>alert(1)" not in f and "&lt;script&gt;" in f
+
+
+def test_details_guard_only_cancels_section_own_refresh(env):
+    c = env[0]
+    assert "event.detail.elt === this" in c.get("/errors").text
