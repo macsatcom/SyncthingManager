@@ -30,10 +30,11 @@ async def test_send_two_recipients():
     r = respx.post(SEND).mock(return_value=httpx.Response(202, json={"ok": True}))
     await SmsGatewayChannel("S", URL).send(n())
     assert r.call_count == 2
-    bodies = sorted(c.request.content.decode() for c in r.calls)
-    assert all('"to"' in b and "[SM] Audio: err" in b and "Bongo · no space" in b for b in bodies)
+    import json
+    msgs = [json.loads(c.request.content) for c in r.calls]
+    assert [m["to"] for m in msgs] == ["+4511111111", "+4522222222"]
+    assert all(m["message"] == "[SM] Audio: err\nBongo · no space" for m in msgs)
     assert all(c.request.headers["X-API-Key"] == KEY for c in r.calls)
-    assert {b.split('"to":')[1].split('"')[1] for b in bodies} == {"+4511111111", "+4522222222"}
 
 
 @respx.mock
@@ -155,3 +156,55 @@ async def test_runner_dispatches_to_sms(tmp_path):
     await r.tick()
     assert route.call_count == 2
     assert ns.list_notifications()[0].channels == [f"ch:{ch.id}", "ui"]
+
+
+@respx.mock
+async def test_sends_are_sequential():
+    active, peak, order = 0, 0, []
+
+    async def h(req):
+        nonlocal active, peak
+        active += 1
+        peak = max(peak, active)
+        order.append(req.content)
+        await asyncio.sleep(0.05)
+        active -= 1
+        return httpx.Response(202, json={"ok": True})
+    respx.post(SEND).mock(side_effect=h)
+    await SmsGatewayChannel("S", URL).send(n())
+    assert peak == 1 and b"+4511111111" in order[0] and b"+4522222222" in order[1]
+
+
+@respx.mock
+async def test_status_errors_report_code():
+    respx.get("http://gw:8007/status").mock(return_value=httpx.Response(401))
+    ok, msg = await SmsGatewayChannel("S", URL).test()
+    assert not ok and "401" in msg and KEY not in msg
+    respx.get("http://gw:8007/status").mock(side_effect=httpx.ConnectError(KEY))
+    ok, msg = await SmsGatewayChannel("S", URL).test()
+    assert not ok and "unreachable" in msg and KEY not in msg
+
+
+@respx.mock
+async def test_post_failure_logged_without_key(caplog):
+    respx.post(SEND).mock(return_value=httpx.Response(503))
+    with pytest.raises(RuntimeError):
+        await SmsGatewayChannel("S", URL).send(n())
+    assert "503" in caplog.text and KEY not in caplog.text
+
+
+@respx.mock
+async def test_special_char_key_roundtrip():
+    k = "a@b:c/d?e#f"
+    u = sms_url("http://gw:8007", k, ["+4511111111"])
+    assert sms_parse(u) == {"api": "http://gw:8007", "to": "+4511111111"}
+    r = respx.post(SEND).mock(return_value=httpx.Response(202, json={"ok": True}))
+    await SmsGatewayChannel("S", u).send(n())
+    assert r.calls[0].request.headers["X-API-Key"] == k
+
+
+def test_route_rejects_userinfo_and_bad_port(env):
+    _, c = env
+    for api in ("http://u:p@gw:8007", "http://u@gw:8007", "http://gw:99999", "http://gw:abc"):
+        r = c.post("/notifications/channels/new?kind=sms_gateway", data={**FORM, "api": api})
+        assert r.status_code == 422, api

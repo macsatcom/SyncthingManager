@@ -127,13 +127,16 @@ class SmsGatewayChannel:
         try:
             r = await client.post(f"{self._base}/sms/send", json={"to": to, "message": message},
                                   headers={"X-API-Key": self._key})
-            return r.is_success and r.json().get("ok") is True
-        except Exception:
-            return False
+            if r.is_success and r.json().get("ok") is True:
+                return True
+            log.error("sms gateway %s: send to %s failed (HTTP %s)", self.name, to, r.status_code)
+        except Exception as e:
+            log.error("sms gateway %s: send to %s failed (%s)", self.name, to, type(e).__name__)
+        return False
 
     async def _send_all(self, message: str) -> list[bool]:
         async with httpx.AsyncClient(timeout=self.timeout) as client:
-            return list(await asyncio.gather(*(self._post(client, t, message) for t in self._to)))
+            return [await self._post(client, t, message) for t in self._to]
 
     async def send(self, n: Notification) -> None:
         if n.resolved:
@@ -156,10 +159,11 @@ class SmsGatewayChannel:
                 status = str(d.get("network_registration_text") or "Unknown")
                 if dbm is not None:
                     status += f", {str(dbm).replace('-', '−')} dBm"
+            except httpx.HTTPStatusError as e:
+                return False, f"Gateway returned {e.response.status_code}"
             except Exception:
-                return False, "Gateway unreachable or status failed"
-            async with httpx.AsyncClient(timeout=self.timeout) as client:
-                res = await asyncio.gather(*(self._post(client, t, "Test from SyncthingManager") for t in self._to))
+                return False, "Gateway unreachable or bad status response"
+            res = await self._send_all("Test from SyncthingManager")
             parts = [f"{t}: {'sent' if ok else 'failed'}" for t, ok in zip(self._to, res)]
             return all(res), f"{status}. " + "; ".join(parts)
         except Exception as e:

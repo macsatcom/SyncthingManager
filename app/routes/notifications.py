@@ -168,7 +168,13 @@ def _build(kind: str, form, old: ChannelDef | None) -> tuple[str | None, list[st
                 url = url.replace("://", f"://{ui}@", 1)
     elif kind == "sms_gateway":
         api = urlsplit(vals["api"])
-        if api.scheme not in ("http", "https") or not api.hostname or api.path not in ("", "/"):
+        try:
+            api.port
+            bad_port = False
+        except ValueError:
+            bad_port = True
+        if (api.scheme not in ("http", "https") or not api.hostname or api.path not in ("", "/")
+                or bad_port or "@" in api.netloc or api.query or api.fragment):
             errors.append("Gateway URL must be http(s)://host[:port].")
         key = g("key")
         if not key and old:
