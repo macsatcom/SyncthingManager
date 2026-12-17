@@ -1,3 +1,5 @@
+import hashlib
+import json
 import re
 import secrets
 import uuid
@@ -100,14 +102,27 @@ async def _plan(request: Request, form):
     return steps, warnings
 
 
+def fingerprint(steps) -> str:
+    data = [[s.instance_id, s.action, s.payload, s.status] for s in steps]
+    return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
+
+
+def _store(request: Request, pid: str, steps) -> None:
+    plans = request.app.state.wizard_plans
+    plans[pid] = steps
+    while len(plans) > 50:
+        plans.pop(next(iter(plans)))
+
+
 def _clients(request: Request) -> dict:
     return {iid: l.client for iid, l in request.app.state.listeners.items()}
 
 
-def _view(request: Request, steps, warnings, mode, pid=None):
+def _view(request: Request, steps, warnings, mode, pid=None, notice=None):
     names = {i.id: i.name for i in request.app.state.store.list()}
     return templates.TemplateResponse(request, "wizard_result.html", {
         "steps": steps, "warnings": warnings, "mode": mode, "pid": pid, "names": names, "error": None,
+        "notice": notice, "fp": fingerprint(steps),
         "failed": any(s.status == "failed" for s in steps),
     })
 
@@ -127,7 +142,9 @@ async def preview(request: Request):
 
     async def go():
         steps, warnings = await _plan(request, form)
-        return _view(request, steps, warnings, "preview")
+        pid = str(uuid.uuid4())
+        _store(request, pid, steps)
+        return _view(request, steps, warnings, "preview", pid)
     return await _guard(request, go)
 
 
@@ -137,8 +154,13 @@ async def apply(request: Request):
 
     async def go():
         steps, warnings = await _plan(request, form)
-        pid = str(uuid.uuid4())
-        request.app.state.wizard_plans[pid] = steps
+        if form.get("fingerprint") != fingerprint(steps):
+            pid = str(uuid.uuid4())
+            _store(request, pid, steps)
+            return _view(request, steps, warnings, "preview", pid,
+                         notice="Configuration changed since preview — please review again.")
+        pid = form.get("plan_id") or str(uuid.uuid4())
+        _store(request, pid, steps)
         await execute(steps, _clients(request))
         return _view(request, steps, warnings, "result", pid)
     return await _guard(request, go)

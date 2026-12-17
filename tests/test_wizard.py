@@ -107,6 +107,11 @@ class Rec:
     def __init__(self, fail_on=None):
         self.calls, self.fail_on = [], fail_on
 
+    async def get(self, path, **p):
+        if path in getattr(self, "exists", ()):
+            return {}
+        raise SyncthingError("404", "http", 404)
+
     async def post(self, path, json=None, **p):
         self.calls.append((path, json))
         if self.fail_on and self.fail_on(path, json):
@@ -141,6 +146,12 @@ class FC:
             return {"path": "~", "type": "sendreceive", "devices": []}
         if path == "/rest/config/defaults/device":
             return {"addresses": ["dynamic"], "compression": "metadata"}
+        if path.startswith("/rest/config/folders/") or path.startswith("/rest/config/devices/"):
+            kind, key = path.rsplit("/", 2)[-2:]
+            items = self.cfg["folders" if kind == "folders" else "devices"]
+            if any(x.get("id", x.get("deviceID")) == key for x in items):
+                return {}
+            raise SyncthingError("404", "http", 404)
         if path == "/rest/system/browse":
             return ["/srv/a/", "/srv/b/"]
         raise AssertionError(path)
@@ -181,6 +192,12 @@ def form(a, b, **over):
     return d
 
 
+def meta(html):
+    import re
+    return {"plan_id": re.search(r'"plan_id": "([^"]+)"', html).group(1),
+            "fingerprint": re.search(r'"fingerprint": "([^"]+)"', html).group(1)}
+
+
 def test_wizard_page_lists_participants_and_prefills(env):
     c, a, b, *_ = env
     t = c.get("/wizard?label=Docs").text
@@ -197,7 +214,7 @@ def test_preview_apply_retry_flow(env):
     c, a, b, fa, fb, app = env
     r = c.post("/wizard/preview", data=form(a, b))
     assert r.status_code == 200 and "add_folder" in r.text and fa.calls == [] and fb.calls == []
-    r = c.post("/wizard/apply", data=form(a, b))
+    r = c.post("/wizard/apply", data=form(a, b, **meta(r.text)))
     assert r.status_code == 200 and "failed" in r.text and "nope" in r.text
     assert [p for p, _ in fa.calls] == ["/rest/config/devices", "/rest/config/folders"]
     assert [p for p, _ in fb.calls] == ["/rest/config/devices", "/rest/config/folders"]
@@ -212,8 +229,52 @@ def test_preview_apply_retry_flow(env):
 def test_apply_skips_existing_folder_and_validates(env):
     c, a, b, fa, fb, app = env
     fa.cfg["folders"] = [{"id": "f-1"}]
-    c.post("/wizard/apply", data=form(a, b))
+    r = c.post("/wizard/preview", data=form(a, b))
+    c.post("/wizard/apply", data=form(a, b, **meta(r.text)))
     assert "/rest/config/folders" not in [p for p, _ in fa.calls]
     assert c.post("/wizard/preview", data=form(a, b, folder_id="a b")).status_code == 422
     assert c.post("/wizard/preview", data=form(a, b, participants=[A])).status_code == 422
     assert c.post("/wizard/preview", data=form(a, b, participants=[U])).status_code == 422
+
+
+def test_apply_fingerprint_mismatch_no_writes_and_repreview(env):
+    c, a, b, fa, fb, app = env
+    r = c.post("/wizard/preview", data=form(a, b))
+    m = meta(r.text)
+    fa.cfg["devices"].append({"deviceID": B})
+    r = c.post("/wizard/apply", data=form(a, b, **m))
+    assert "Configuration changed since preview" in r.text and "Apply" in r.text
+    assert fa.calls == [] and fb.calls == []
+    assert c.post("/wizard/apply", data=form(a, b)).status_code == 200 and fa.calls == [] and "Configuration changed" in c.post("/wizard/apply", data=form(a, b)).text
+
+
+def test_execute_skips_folder_that_appeared_after_plan():
+    c = Rec()
+    c.exists = ["/rest/config/folders/f%2F1"]
+    out = asyncio.run(execute([Step(1, "add_folder", {"id": "f/1"})], {1: c}))
+    assert out[0].status == "skipped" and "already exists" in out[0].error and c.calls == []
+
+
+def test_retry_add_device_now_existing_is_skipped():
+    c = Rec()
+    c.exists = ["/rest/config/devices/" + B]
+    out = asyncio.run(execute([Step(1, "add_device", {"deviceID": B}, status="failed", error="x")], {1: c}))
+    assert out[0].status == "skipped" and c.calls == []
+
+
+def test_existence_check_error_marks_failed():
+    class C(Rec):
+        async def get(self, path, **p):
+            raise SyncthingError("down", "unreachable")
+    c = C()
+    out = asyncio.run(execute([Step(1, "add_folder", {"id": "x"})], {1: c}))
+    assert out[0].status == "failed" and c.calls == []
+
+
+def test_plan_dedupes_participants_and_caps_store(env):
+    steps, _ = plan(parts() + parts())
+    assert len([s for s in steps if s.action == "add_folder"]) == 2
+    c, a, b, fa, fb, app = env
+    for _ in range(55):
+        c.post("/wizard/preview", data=form(a, b))
+    assert len(app.state.wizard_plans) == 50

@@ -1,3 +1,11 @@
+import copy
+from dataclasses import dataclass
+from typing import Literal
+from urllib.parse import quote
+
+from app.st_client import SyncthingError
+
+
 def suggest_path(instance, defaults_folder: dict, label: str) -> str:
     base = getattr(instance, "base_folder", None) or (defaults_folder or {}).get("path") or ""
     label = (label or "").strip().strip("/")
@@ -6,11 +14,6 @@ def suggest_path(instance, defaults_folder: dict, label: str) -> str:
     if not label:
         return base
     return base.rstrip("/") + "/" + label
-
-
-import copy
-from dataclasses import dataclass
-from typing import Literal
 
 
 @dataclass
@@ -38,6 +41,7 @@ def build_plan(folder_id, label, participants, states, instances, defaults):
     """Pure planner. `states` must hold FRESH per-instance state (my_id + config with devices/folders);
     `defaults[iid]` = {"folder": {...}, "device": {...}}. Raises ValueError if a managed my_id is unknown."""
     by_inst = {i.id: i for i in instances}
+    participants = list({p.device_id: p for p in participants}.values())
     managed = [p for p in participants if p.instance_id is not None]
     for p in managed:
         st = states.get(p.instance_id)
@@ -87,9 +91,17 @@ async def execute(plan: list[Step], clients) -> list[Step]:
     for s in plan:
         if s.status not in ("pending", "failed"):
             continue
-        path = "/rest/config/devices" if s.action == "add_device" else "/rest/config/folders"
+        kind, key = ("devices", s.payload.get("deviceID")) if s.action == "add_device" else ("folders", s.payload.get("id"))
+        c = clients[s.instance_id]
         try:
-            await clients[s.instance_id].post(path, json=s.payload)
+            try:
+                await c.get(f"/rest/config/{kind}/{quote(str(key), safe='')}")
+                s.status, s.error = "skipped", "already exists"
+                continue
+            except SyncthingError as e:
+                if e.status != 404:
+                    raise
+            await c.post(f"/rest/config/{kind}", json=s.payload)
             s.status, s.error = "ok", None
         except Exception as e:
             s.status, s.error = "failed", str(e)

@@ -1,4 +1,5 @@
 {% if error %}<p class="err">{{ error }}</p>{% else %}
+{% if notice %}<p class="err">{{ notice }}</p>{% endif %}
 {% for w in warnings %}<p class="pill warn">{{ w }}</p>{% endfor %}
 <table>
   <thead><tr><th>#</th><th>Instance</th><th>Action</th><th>Details</th><th>Status</th></tr></thead>
@@ -12,7 +13,7 @@
   </tr>{% endfor %}</tbody>
 </table>
 {% if mode == 'preview' %}
-<p><button class="btn primary" type="button" hx-post="/wizard/apply" hx-include="#wizard-form" hx-target="#result">Apply</button></p>
+<p><button class="btn primary" type="button" hx-post="/wizard/apply" hx-include="#wizard-form" hx-vals='{"plan_id": "{{ pid }}", "fingerprint": "{{ fp }}"}' hx-target="#result">Apply</button></p>
 {% elif failed %}
 <p><button class="btn primary" type="button" hx-post="/wizard/retry/{{ pid }}" hx-target="#result">Retry failed</button></p>
 {% endif %}
