@@ -18,6 +18,19 @@ async def test_stream_emits_bus_event_and_unsubscribes():
     assert bus._subs == []
 
 
+async def test_stream_drops_noisy_events_and_strips_payload():
+    bus = EventBus()
+    gen = event_stream(bus, keepalive=5)
+    task = asyncio.create_task(gen.__anext__())
+    await asyncio.sleep(0.05)
+    bus.publish({"instance_id": 1, "type": "ItemStarted", "data": {"item": "x"}})
+    bus.publish({"instance_id": 1, "type": "FolderSummary", "data": {"errors": ["e"] * 5000}})
+    chunk = await asyncio.wait_for(task, 2)
+    assert chunk.startswith("event: FolderSummary\n")
+    assert len(chunk) < 200
+    await gen.aclose()
+
+
 async def test_stream_keepalive():
     bus = EventBus()
     gen = event_stream(bus, keepalive=0.05)

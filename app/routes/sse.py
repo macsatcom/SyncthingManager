@@ -6,6 +6,10 @@ from fastapi.responses import StreamingResponse
 
 router = APIRouter()
 
+# Only what the browser reacts to (see app/static/events.js); the bus itself still carries every event.
+UI_EVENTS = {"state", "ConfigSaved", "FolderSummary", "DeviceConnected", "DeviceDisconnected",
+             "PendingDevicesChanged", "PendingFoldersChanged"}
+
 
 async def event_stream(bus, keepalive: float = 15):
     q = bus.subscribe()
@@ -16,7 +20,10 @@ async def event_stream(bus, keepalive: float = 15):
             except asyncio.TimeoutError:
                 yield ": keepalive\n\n"
                 continue
-            yield f"event: {msg['type']}\ndata: {json.dumps(msg)}\n\n"
+            if msg["type"] not in UI_EVENTS:
+                continue
+            data = {"instance_id": msg.get("instance_id"), "type": msg["type"]}
+            yield f"event: {msg['type']}\ndata: {json.dumps(data)}\n\n"
     finally:
         bus.unsubscribe(q)
 
