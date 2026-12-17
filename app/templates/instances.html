@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Instances · SyncthingManager{% endblock %}
+{% block content %}
+<header class="page-head">
+  <h1>Instances</h1>
+  <a class="btn primary" href="/instances/new">Add instance</a>
+</header>
+{% if not rows %}
+<p class="muted">No instances yet. Add your first Syncthing instance to get started.</p>
+{% else %}
+<table>
+  <thead><tr><th>Name</th><th>Status</th><th>Version</th><th>Device</th><th>Uptime</th><th></th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+  {% set st = r.st %}
+  <tr>
+    <td><strong>{{ r.inst.name }}</strong><div class="muted small">{{ r.inst.base_url }}</div></td>
+    <td>
+      {% if st and st.online %}<span class="pill ok">online</span>
+      {% else %}<span class="pill bad">down</span>
+        {% if st and st.error %}<div class="small err">{{ st.error }}</div>{% endif %}
+      {% endif %}
+    </td>
+    <td>{{ st.version if st and st.version else "–" }}</td>
+    <td class="mono">{{ r.short_id or "–" }}</td>
+    <td>{% if st and st.uptime is not none %}{{ (st.uptime // 3600) }}h {{ (st.uptime % 3600) // 60 }}m{% else %}–{% endif %}</td>
+    <td class="actions">
+      <a class="btn" href="/instances/{{ r.inst.id }}/edit">Edit</a>
+      <form method="post" action="/instances/{{ r.inst.id }}/delete" onsubmit="return confirm('Delete {{ r.inst.name }}?')">
+        <button class="btn danger">Delete</button>
+      </form>
+    </td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endblock %}

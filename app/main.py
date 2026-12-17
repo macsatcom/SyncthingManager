@@ -1,12 +1,16 @@
+from pathlib import Path
 import os
 from contextlib import asynccontextmanager
 
 import uvicorn
 from fastapi import FastAPI
+from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.bus import EventBus
 from app.db import InstanceStore
 from app.listener import start_listener, stop_listener
+from app.routes import instances as instances_routes
 from app.settings import Settings
 
 
@@ -33,6 +37,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/healthz")
     def healthz():
         return {"ok": True}
+
+    app.mount("/static", StaticFiles(directory=str(Path(__file__).resolve().parent / "static")), name="static")
+    app.include_router(instances_routes.router)
+
+    @app.get("/", include_in_schema=False)
+    def root():
+        return RedirectResponse("/instances")
 
     return app
 
