@@ -12,6 +12,7 @@ def inst(i=1, name="Bongo"):
 
 
 def online(**kw):
+    kw.setdefault("first_sync_done", True)
     kw.setdefault("config", {"folders": [{"id": "audio", "label": "Audio"}]})
     return InstanceState(online=True, **kw)
 
@@ -23,7 +24,9 @@ def issues_of(states, instances=None):
 
 def run(now, states, st, settings=None, log=None, seeded=True, instances=None):
     issues, down = issues_of(states, instances)
-    return evaluate(now, issues, down, st, settings or default_settings(), log or [], seeded)
+    ids = {i.id for i in (instances or [inst()])}
+    return evaluate(now, issues, down, st, settings or default_settings(), log or [],
+                    ids if seeded else set(), set() if seeded else ids)
 
 
 def failing(n=812):
@@ -136,7 +139,7 @@ def test_instance_down_freezes_others_then_resolves_on_return():
     s = default_settings()
     s.delay_s["instance_unreachable"] = 900
     _, st, log = run(0, {1: failing()}, {}, s)
-    down = {1: InstanceState(online=False, error="refused")}
+    down = {1: InstanceState(online=False, first_sync_done=True, error="refused")}
     notes, st, log = run(10, down, st, s, log)
     assert notes == []
     assert any(k.startswith("folder_failed_items") for k in st)
@@ -150,7 +153,7 @@ def test_instance_down_freezes_others_then_resolves_on_return():
 
 
 def test_unreachable_default_delay_900s():
-    down = {1: InstanceState(online=False)}
+    down = {1: InstanceState(online=False, first_sync_done=True)}
     notes, st, log = run(0, down, {})
     notes, st, log = run(899, down, st, None, log)
     assert notes == []
@@ -214,3 +217,48 @@ def test_settings_change_applies_next_tick():
     notes, st, log = run(30, {1: failing()}, st, s, log)
     assert len(notes) == 1
     assert isinstance(st[notes[0].key], IssueState)
+
+
+def test_unsynced_instance_not_unreachable_even_with_delay_zero():
+    s = default_settings()
+    s.delay_s["instance_unreachable"] = 0
+    _, st, log = run(0, {1: failing()}, {})
+    for states in ({}, {1: InstanceState(online=False)}):
+        notes, st2, _ = run(5, states, st, s, log)
+        assert notes == [] and st2 == st
+    notes, _, _ = run(6, {1: InstanceState(online=False, first_sync_done=True, error="x")}, st, s, log)
+    assert [n.type for n in notes] == ["instance_unreachable"]
+
+
+def test_unseeded_instance_silent_then_new_reason_notifies():
+    a, b = inst(1, "A"), inst(2, "B")
+    s = default_settings()
+    states = {1: online(), 2: failing()}
+    issues, down = current_issues([a, b], states)
+    notes, st, log = evaluate(0, issues, down, {}, s, [], {1}, {2})
+    assert notes == [] and {v.instance_id for v in st.values()} == {2}
+    states[2].failed_items["audio"].append(FailedGroup("other", 1, ["x"]))
+    issues, down = current_issues([a, b], states)
+    notes, st, log = evaluate(5, issues, down, st, s, log, {1, 2})
+    assert len(notes) == 1 and "other" in notes[0].text
+
+
+def test_unseeded_instance_never_notifies():
+    issues, down = current_issues([inst()], {1: failing()})
+    notes, st, _ = evaluate(0, issues, down, {}, default_settings(), [], set())
+    assert notes == [] and st == {}
+
+
+def test_reminders_count_toward_cap_and_summary_reappears():
+    s = default_settings()
+    s.hourly_cap["folder_failed_items"] = 1
+    s.reminder_s["folder_failed_items"] = 100
+    insts = [inst(1, "A"), inst(2, "B")]
+    states = {1: failing(), 2: failing()}
+    _, st, log = run(0, states, {}, s, instances=insts, seeded=False)
+    notes, st, log = run(100, states, st, s, log, instances=insts)
+    assert [(n.reminder, n.type) for n in notes] == [(True, "folder_failed_items"), (False, "suppressed")]
+    notes, st, log = run(150, states, st, s, log, instances=insts)
+    assert notes == []
+    notes, st, log = run(3700, states, st, s, log, instances=insts)
+    assert [n.type for n in notes] == ["folder_failed_items", "suppressed"]

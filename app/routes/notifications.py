@@ -53,7 +53,7 @@ def settings_page(request: Request, saved: int = 0):
         request, _form_values(s), flash="Settings saved." if saved else None))
 
 
-def _nonneg(form, name: str, errors: list, label: str, current: int) -> int:
+def _nonneg(form, name: str, errors: list, label: str, current: int, minimum: int = 0) -> int:
     raw = form.get(name)
     if raw is None:
         return current
@@ -61,7 +61,11 @@ def _nonneg(form, name: str, errors: list, label: str, current: int) -> int:
     if not (raw.isascii() and raw.isdigit()):
         errors.append(label)
         return current
-    return int(raw)
+    v = int(raw)
+    if v < minimum:
+        errors.append(label)
+        return current
+    return v
 
 
 @router.post("/notifications/settings", response_class=HTMLResponse)
@@ -74,11 +78,11 @@ async def settings_save(request: Request):
         k = t.key
         s.delay_s[k] = _nonneg(form, f"delay_{k}", errors, f"{t.label}: delay", s.delay_s[k] // 60) * 60
         s.reminder_s[k] = _nonneg(form, f"reminder_{k}", errors, f"{t.label}: reminder", s.reminder_s[k] // 3600) * 3600
-        s.hourly_cap[k] = _nonneg(form, f"cap_{k}", errors, f"{t.label}: hourly cap", s.hourly_cap[k])
+        s.hourly_cap[k] = _nonneg(form, f"cap_{k}", errors, f"{t.label}: hourly cap", s.hourly_cap[k], 1)
         s.enabled[k] = {ch for ch in CHANNELS if form.get(f"en_{k}_{ch}")}
-    s.retention_days = _nonneg(form, "retention_days", errors, "Retention days", s.retention_days)
+    s.retention_days = _nonneg(form, "retention_days", errors, "Retention days", s.retention_days, 1)
     if errors:
-        msg = "Values must be non-negative whole numbers: " + "; ".join(errors)
+        msg = "Values must be non-negative whole numbers (hourly cap and retention at least 1): " + "; ".join(errors)
         return templates.TemplateResponse(request, "notification_settings.html",
                                           _settings_ctx(request, _form_values(s), error=msg), status_code=422)
     store.save_settings(s)

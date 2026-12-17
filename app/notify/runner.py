@@ -29,15 +29,16 @@ class NotifyRunner:
             states = {iid: l.state for iid, l in self.app.state.listeners.items()}
             state = {k: v for k, v in self.store.load_state().items() if v.instance_id in ids}
             settings = self.store.load_settings()
-            seeded = self.store.is_seeded()
-            if not seeded and not all(st.first_sync_done for st in states.values()):
-                return
+            seeded = self.store.seeded_instances(ids) & ids
+            seed_now = {iid for iid, st in states.items()
+                        if iid in ids and iid not in seeded and st is not None
+                        and st.first_sync_done and st.online}
             issues, down = current_issues(instances, states)
-            notes, new, log_ = evaluate(now, issues, down, state, settings, self.store.load_sent_log(), seeded)
+            notes, new, log_ = evaluate(now, issues, down, state, settings, self.store.load_sent_log(),
+                                        seeded, seed_now)
             self.store.save_state(new)
             self.store.save_sent_log(log_)
-            if not seeded:
-                self.store.set_seeded()
+            self.store.save_seeded_instances(seeded | seed_now)
             if now - self._last_prune >= PRUNE_EVERY_S:
                 self.store.prune(now - settings.retention_days * 86400)
                 self._last_prune = now

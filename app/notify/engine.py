@@ -82,10 +82,12 @@ def current_issues(
             }
         else:
             down.add(inst.id)
+    unsynced = {i.id for i in instances
+                if states.get(i.id) is None or not states[i.id].first_sync_done}
 
     for i in collect_issues(instances, states):
         typ = KIND_TYPE.get(i.kind)
-        if typ is None:
+        if typ is None or (typ == "instance_unreachable" and i.instance_id in unsynced):
             continue
         iid, name = i.instance_id, i.instance_name
         if typ == "instance_unreachable":
@@ -146,16 +148,18 @@ def evaluate(
     state: dict[str, IssueState],
     settings: Settings,
     sent_log: list[tuple[float, str]],
-    seeded: bool,
+    seeded: set[int],
+    seed_now: set[int] = frozenset(),
 ) -> tuple[list[Notification], dict[str, IssueState], list[tuple[float, str]]]:
     log = [e for e in sent_log if e[0] > now - WINDOW_S]
     new: dict[str, IssueState] = {}
 
-    if not seeded:
-        for key, iss in sorted(issues.items()):
+    for key, iss in sorted(issues.items()):
+        if iss.instance_id in seed_now and iss.instance_id not in seeded:
             ch = _channels(settings, iss.type)
             new[key] = IssueState(key, iss.type, iss.instance_id, now, ch, now, None, asdict(iss))
-        return [], new, log
+    issues = {k: v for k, v in issues.items() if v.instance_id in seeded}
+    state = {k: v for k, v in state.items() if v.instance_id in seeded}
 
     notes: list[Notification] = []
     suppressed: dict[str, list[NIssue]] = {}

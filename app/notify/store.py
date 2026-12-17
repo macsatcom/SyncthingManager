@@ -65,6 +65,15 @@ class NotifyStore:
     def is_seeded(self) -> bool:
         return bool(self._get("seeded", False))
 
+    def seeded_instances(self, known_ids=()) -> set[int]:
+        v = self._get("seeded_instances", None)
+        if v is None:
+            return set(known_ids) if self.is_seeded() else set()
+        return set(v)
+
+    def save_seeded_instances(self, ids) -> None:
+        self._set("seeded_instances", sorted(ids))
+
     def set_seeded(self) -> None:
         self._set("seeded", True)
 

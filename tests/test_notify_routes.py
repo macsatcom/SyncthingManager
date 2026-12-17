@@ -64,3 +64,10 @@ def test_nav_has_notifications(env):
 def test_notification_in_ui_events():
     assert "notification" in UI_EVENTS
     assert "'notification'" in open("app/static/events.js").read()
+
+
+def test_cap_and_retention_must_be_positive(env):
+    app, c = env
+    for bad in ({"cap_system_error": "0"}, {"retention_days": "0"}):
+        r = c.post("/notifications/settings", data=bad)
+        assert r.status_code == 422

@@ -95,7 +95,7 @@ async def test_runner_tick_persists_and_dispatches(tmp_path):
     app, ns, r = make(tmp_path, issues=True)
     app.state.listeners[1].state = InstanceState(first_sync_done=True, online=True, config={"folders": []})
     await r.tick()
-    assert ns.is_seeded() and ns.list_notifications() == []
+    assert ns.seeded_instances() == {1} and ns.list_notifications() == []
     app.state.listeners[1].state = failing()
     await r.tick()
     rows = ns.list_notifications()
@@ -129,12 +129,12 @@ async def test_unseeded_waits_for_listener_first_sync(tmp_path):
     st = InstanceState(online=True, config={"folders": []})
     app.state.listeners[1].state = st
     await r.tick()
-    assert not ns.is_seeded() and ns.load_state() == {} and ns.list_notifications() == []
+    assert ns.seeded_instances() == set() and ns.load_state() == {} and ns.list_notifications() == []
     st.first_sync_done = True
     st.config = {"folders": [{"id": "audio", "label": "Audio"}]}
     st.failed_items = {"audio": [FailedGroup("no space", 812, ["a"])]}
     await r.tick()
-    assert ns.is_seeded() and ns.load_state() and ns.list_notifications() == []
+    assert ns.seeded_instances() == {1} and ns.load_state() and ns.list_notifications() == []
 
 
 async def test_zero_instances_seed_immediately(tmp_path):
@@ -142,7 +142,7 @@ async def test_zero_instances_seed_immediately(tmp_path):
     app.state.store.delete(1)
     app.state.listeners.clear()
     await r.tick()
-    assert ns.is_seeded()
+    assert ns.seeded_instances() == set()
 
 
 async def test_runner_publishes_notification_event(tmp_path):
@@ -157,3 +157,42 @@ async def test_runner_publishes_notification_event(tmp_path):
     assert "notification" in msgs
     await r.tick()
     assert q.empty()
+
+
+def _add(app, name):
+    iid = app.state.store.add(Instance(id=None, name=name, base_url="http://x", api_key="k"))
+    iid = getattr(iid, "id", iid)
+    app.state.listeners[iid] = SimpleNamespace(state=failing())
+    return iid
+
+
+async def test_instances_added_later_seed_silently(tmp_path):
+    app, ns, r = make(tmp_path)
+    app.state.store.delete(1)
+    app.state.listeners.clear()
+    await r.tick()
+    a = _add(app, "A")
+    await r.tick()
+    assert ns.list_notifications() == [] and ns.seeded_instances() == {a}
+    app.state.listeners[a].state.failed_items["audio"].append(FailedGroup("new reason", 1, ["x"]))
+    await r.tick()
+    assert len(ns.list_notifications()) == 1
+    b = _add(app, "B")
+    await r.tick()
+    assert len(ns.list_notifications()) == 1 and ns.seeded_instances() == {a, b}
+
+
+async def test_legacy_global_seeded_migrates(tmp_path):
+    app, ns, r = make(tmp_path, issues=False)
+    ns.set_seeded()
+    await r.tick()
+    assert ns.seeded_instances() == {1}
+
+
+async def test_deleted_instance_removed_from_seeded(tmp_path):
+    app, ns, r = make(tmp_path)
+    await r.tick()
+    app.state.store.delete(1)
+    app.state.listeners.clear()
+    await r.tick()
+    assert ns.seeded_instances() == set()
