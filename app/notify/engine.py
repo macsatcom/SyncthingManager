@@ -3,7 +3,7 @@ from dataclasses import asdict, dataclass, field
 
 from app.db import Instance
 from app.issues import collect_issues, normalise_reason
-from app.notify.types import CHANNELS, DEFAULT_HOURLY_CAP, TYPES, Settings
+from app.notify.types import DEFAULT_HOURLY_CAP, DEFAULT_RESOLVE_AFTER_S, TYPES, Settings
 from app.state import InstanceState
 
 WINDOW_S = 3600
@@ -39,6 +39,7 @@ class IssueState:
     notified_at: float | None = None
     last_reminder: float | None = None
     snapshot: dict = field(default_factory=dict)
+    cleared_at: float | None = None
 
 
 @dataclass
@@ -138,7 +139,7 @@ def current_issues(
 
 def _channels(settings: Settings, typ: str) -> list[str]:
     en = settings.enabled.get(typ, set(TYPES[typ].default_channels))
-    return [c for c in CHANNELS if c in en]
+    return sorted(en, key=lambda c: (c != "ui", c))
 
 
 def evaluate(
@@ -180,6 +181,7 @@ def evaluate(
         if st is None:
             st = IssueState(key, typ, iss.instance_id, now)
         st.snapshot = asdict(iss)
+        st.cleared_at = None
         new[key] = st
         ch = _channels(settings, typ)
         if st.notified_at is not None:
@@ -212,9 +214,16 @@ def evaluate(
         if st.instance_id in down_instances:
             new[key] = st
             continue
-        if st.notified_at is not None and st.sent_channels:
+        if st.notified_at is None or not st.sent_channels:
+            continue
+        if st.cleared_at is None:
+            st.cleared_at = now
+        hold = settings.resolve_after_s.get(st.type, DEFAULT_RESOLVE_AFTER_S)
+        if now - st.cleared_at >= hold:
             snap = st.snapshot
             note(snap, st.type, f"Resolved: {snap['title']}", snap["text"], True, False, st.sent_channels)
+        else:
+            new[key] = st
 
     for typ, items in sorted(suppressed.items()):
         ch = _channels(settings, typ)

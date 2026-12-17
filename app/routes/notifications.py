@@ -3,7 +3,8 @@ import time
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from app.notify.types import CHANNELS, DEFAULT_HOURLY_CAP, TYPES
+from app.notify.types import DEFAULT_HOURLY_CAP, TYPES
+from app.notify.runner import channel_keys
 from app.routes.instances import templates
 
 router = APIRouter()
@@ -41,7 +42,7 @@ def _form_values(s) -> dict:
 
 
 def _settings_ctx(request: Request, values: dict, error=None, flash=None) -> dict:
-    return {"active": "notifications", "form_types": FORM_TYPES, "channels": CHANNELS, "v": values,
+    return {"active": "notifications", "form_types": FORM_TYPES, "channels": channel_keys(request.app.state.notify), "v": values,
             "default_cap": DEFAULT_HOURLY_CAP, "default_retention": DEFAULT_RETENTION_DAYS,
             "error": error, "flash": flash}
 
@@ -79,7 +80,7 @@ async def settings_save(request: Request):
         s.delay_s[k] = _nonneg(form, f"delay_{k}", errors, f"{t.label}: delay", s.delay_s[k] // 60) * 60
         s.reminder_s[k] = _nonneg(form, f"reminder_{k}", errors, f"{t.label}: reminder", s.reminder_s[k] // 3600) * 3600
         s.hourly_cap[k] = _nonneg(form, f"cap_{k}", errors, f"{t.label}: hourly cap", s.hourly_cap[k], 1)
-        s.enabled[k] = {ch for ch in CHANNELS if form.get(f"en_{k}_{ch}")}
+        s.enabled[k] = {ch for ch in channel_keys(store) if form.get(f"en_{k}_{ch}")}
     s.retention_days = _nonneg(form, "retention_days", errors, "Retention days", s.retention_days, 1)
     if errors:
         msg = "Values must be non-negative whole numbers (hourly cap and retention at least 1): " + "; ".join(errors)

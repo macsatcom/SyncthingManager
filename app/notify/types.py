@@ -1,8 +1,5 @@
 from dataclasses import dataclass, field
 
-CHANNELS = ["ui"]
-
-
 @dataclass(frozen=True)
 class TypeDef:
     key: str
@@ -33,6 +30,7 @@ TYPES: dict[str, TypeDef] = {
 }
 
 DEFAULT_HOURLY_CAP = 10
+DEFAULT_RESOLVE_AFTER_S = 300
 
 
 @dataclass
@@ -41,6 +39,7 @@ class Settings:
     delay_s: dict[str, int] = field(default_factory=dict)
     reminder_s: dict[str, int] = field(default_factory=dict)
     hourly_cap: dict[str, int] = field(default_factory=dict)
+    resolve_after_s: dict[str, int] = field(default_factory=dict)
     retention_days: int = 30
 
 
@@ -50,4 +49,5 @@ def default_settings() -> Settings:
         delay_s={k: t.default_delay_s for k, t in TYPES.items()},
         reminder_s={k: t.default_reminder_s for k, t in TYPES.items()},
         hourly_cap={k: DEFAULT_HOURLY_CAP for k in TYPES},
+        resolve_after_s={k: DEFAULT_RESOLVE_AFTER_S for k in TYPES},
     )

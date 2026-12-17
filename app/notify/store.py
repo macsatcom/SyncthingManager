@@ -1,8 +1,9 @@
 import json
 import sqlite3
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass, fields, replace
 
 from app.notify.engine import IssueState, Notification
+from app.notify.channels_def import ChannelDef
 from app.notify.types import Settings, default_settings
 
 
@@ -27,6 +28,10 @@ class NotifyStore:
                 text TEXT NOT NULL, resolved INTEGER NOT NULL, reminder INTEGER NOT NULL,
                 channels TEXT NOT NULL)"""
             )
+            c.execute(
+                """CREATE TABLE IF NOT EXISTS notify_channels (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, kind TEXT NOT NULL,
+                url TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1)""")
         c.close()
 
     def _conn(self):
@@ -82,7 +87,7 @@ class NotifyStore:
         o = self._get("settings", {})
         for k, v in (o.get("enabled") or {}).items():
             s.enabled[k] = set(v)
-        for name in ("delay_s", "reminder_s", "hourly_cap"):
+        for name in ("delay_s", "reminder_s", "hourly_cap", "resolve_after_s"):
             getattr(s, name).update(o.get(name) or {})
         s.retention_days = o.get("retention_days", s.retention_days)
         return s
@@ -91,8 +96,58 @@ class NotifyStore:
         self._set("settings", {
             "enabled": {k: sorted(v) for k, v in s.enabled.items()},
             "delay_s": s.delay_s, "reminder_s": s.reminder_s, "hourly_cap": s.hourly_cap,
+            "resolve_after_s": s.resolve_after_s,
             "retention_days": s.retention_days,
         })
+
+    def _chan(self, r) -> ChannelDef:
+        return ChannelDef(r["id"], r["name"], r["kind"], r["url"], bool(r["enabled"]))
+
+    def list_channels(self) -> list[ChannelDef]:
+        c = self._conn()
+        try:
+            return [self._chan(r) for r in c.execute("SELECT * FROM notify_channels ORDER BY id")]
+        finally:
+            c.close()
+
+    def get_channel(self, id: int) -> ChannelDef | None:
+        c = self._conn()
+        try:
+            r = c.execute("SELECT * FROM notify_channels WHERE id=?", (id,)).fetchone()
+            return self._chan(r) if r else None
+        finally:
+            c.close()
+
+    def add_channel(self, ch: ChannelDef) -> ChannelDef:
+        c = self._conn()
+        try:
+            with c:
+                cur = c.execute("INSERT INTO notify_channels (name, kind, url, enabled) VALUES (?,?,?,?)",
+                                (ch.name, ch.kind, ch.url, int(ch.enabled)))
+            return replace(ch, id=cur.lastrowid)
+        finally:
+            c.close()
+
+    def update_channel(self, ch: ChannelDef) -> None:
+        c = self._conn()
+        try:
+            with c:
+                c.execute("UPDATE notify_channels SET name=?, kind=?, url=?, enabled=? WHERE id=?",
+                          (ch.name, ch.kind, ch.url, int(ch.enabled), ch.id))
+        finally:
+            c.close()
+
+    def delete_channel(self, id: int) -> None:
+        c = self._conn()
+        try:
+            with c:
+                c.execute("DELETE FROM notify_channels WHERE id=?", (id,))
+        finally:
+            c.close()
+        s = self.load_settings()
+        for v in s.enabled.values():
+            v.discard(f"ch:{id}")
+        self.save_settings(s)
 
     def add_notification(self, n: Notification) -> int:
         d = asdict(n)

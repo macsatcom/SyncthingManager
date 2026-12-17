@@ -1,7 +1,13 @@
+import asyncio
 import logging
+import re
 from dataclasses import replace
 from typing import Protocol
+from urllib.parse import quote, urlsplit
 
+import apprise
+
+from app.notify.channels_def import ChannelDef  # noqa: F401
 from app.notify.engine import Notification
 from app.notify.store import NotifyStore
 
@@ -22,6 +28,76 @@ class UIChannel:
 
     async def send(self, n: Notification) -> None:
         self.store.add_notification(n)
+
+
+def telegram_url(token: str, chat_id: str) -> str:
+    return f"tgram://{token}/{chat_id}"
+
+
+def signal_url(api: str, from_no: str, to: list[str]) -> str:
+    u = urlsplit(api if "//" in api else f"http://{api}")
+    scheme = "signals" if u.scheme == "https" else "signal"
+    path = "/".join(quote(x.strip(), safe="+") for x in [from_no, *to])
+    return f"{scheme}://{u.netloc}/{path}"
+
+
+def mask_url(url: str) -> str:
+    """Keep scheme and a short hint; hide token/number/credential parts."""
+    m = re.match(r"^([A-Za-z][A-Za-z0-9+.-]*)://(.*)$", url)
+    if not m:
+        return "***"
+    scheme, rest = m.groups()
+    if scheme in ("signal", "signals"):
+        host, _, tail = rest.partition("/")
+        host = host.rsplit("@", 1)[-1]
+        parts = [_hide(p) for p in tail.split("/") if p]
+        return f"{scheme}://{host}/" + "/".join(parts)
+    parts = rest.split("/")
+    return f"{scheme}://" + "/".join(_hide(p) for p in parts if p)
+
+
+def _hide(p: str) -> str:
+    return "***" + p[-3:] if len(p) > 6 else "***"
+
+
+_TYPES = {"error": "FAILURE", "warning": "WARNING", "info": "INFO"}
+
+
+class AppriseChannel:
+    def __init__(self, name: str, url: str, timeout: float = 15):
+        self.name, self.url, self.timeout = name, url, timeout
+
+    def _notify(self, title: str, body: str, ntype) -> bool:
+        a = apprise.Apprise()
+        if not a.add(self.url):
+            raise ValueError("Invalid Apprise URL")
+        return a.notify(title=title, body=body, notify_type=ntype)
+
+    async def _run(self, title: str, body: str, ntype) -> bool:
+        return await asyncio.wait_for(
+            asyncio.to_thread(self._notify, title, body, ntype), self.timeout)
+
+    async def send(self, n: Notification) -> None:
+        if n.resolved:
+            title, ntype = f"✅ [SM] {n.title}", apprise.NotifyType.SUCCESS
+        else:
+            ntype = getattr(apprise.NotifyType, _TYPES.get(n.severity, "INFO"))
+            title = f"{'⏰ ' if n.reminder else ''}[SM] {n.title}"
+        body = " · ".join(p for p in (n.instance_name, n.text) if p)
+        if not await self._run(title, body, ntype):
+            raise RuntimeError(f"Apprise delivery failed for {self.name}")
+
+    async def test(self) -> tuple[bool, str]:
+        try:
+            if await self._run("[SM] Test", "Test from SyncthingManager", apprise.NotifyType.INFO):
+                return True, "Sent"
+            return False, "Delivery failed"
+        except ValueError:
+            return False, "Invalid Apprise URL"
+        except asyncio.TimeoutError:
+            return False, "Timed out"
+        except Exception as e:
+            return False, f"Error: {type(e).__name__}"
 
 
 class Dispatcher:

@@ -39,6 +39,8 @@ def test_seed_first_run_silent():
     s = next(iter(st.values()))
     assert s.notified_at is not None and s.sent_channels == ["ui"]
     notes, st, _ = run(10, {1: online()}, st)
+    assert notes == []
+    notes, st, _ = run(310, {1: online()}, st)
     assert [n.resolved for n in notes] == [True]
 
 
@@ -84,6 +86,8 @@ def test_resolved_only_if_sent_same_channels():
     s = default_settings()
     s.enabled["folder_failed_items"] = set()
     notes, st, log = run(10, {1: online()}, st, s, log)
+    assert notes == []
+    notes, st, log = run(310, {1: online()}, st, s, log)
     assert len(notes) == 1 and notes[0].resolved and notes[0].channels == ["ui"]
     assert notes[0].title == "Resolved: Audio: 812 items failing"
     s.enabled["folder_failed_items"] = {"ui"}
@@ -148,6 +152,8 @@ def test_instance_down_freezes_others_then_resolves_on_return():
     notes, st, log = run(910, down, st, s, log)
     assert [n.type for n in notes] == ["instance_unreachable"]
     notes, st, log = run(1000, {1: online()}, st, s, log)
+    assert notes == []
+    notes, st, log = run(1300, {1: online()}, st, s, log)
     assert sorted(n.type for n in notes) == ["folder_failed_items", "instance_unreachable"]
     assert all(n.resolved for n in notes)
 
@@ -262,3 +268,30 @@ def test_reminders_count_toward_cap_and_summary_reappears():
     assert notes == []
     notes, st, log = run(3700, states, st, s, log, instances=insts)
     assert [n.type for n in notes] == ["folder_failed_items", "suppressed"]
+
+
+def test_resolve_holddown_sends_after_5min():
+    _, st, log = run(0, {1: failing()}, {})
+    notes, st, log = run(10, {1: online()}, st, log=log)
+    assert notes == [] and len(st) == 1 and next(iter(st.values())).cleared_at == 10
+    notes, st, log = run(309, {1: online()}, st, log=log)
+    assert notes == []
+    notes, st, log = run(310, {1: online()}, st, log=log)
+    assert [n.resolved for n in notes] == [True] and st == {}
+
+
+def test_flap_within_holddown_no_resolved_no_appear():
+    _, st, log = run(0, {1: failing()}, {})
+    _, st, log = run(10, {1: online()}, st, log=log)
+    notes, st, log = run(100, {1: failing()}, st, log=log)
+    assert notes == [] and next(iter(st.values())).cleared_at is None
+    notes, st, log = run(1000, {1: failing()}, st, log=log)
+    assert notes == []
+
+
+def test_unsent_issue_clear_still_dropped():
+    s = default_settings()
+    s.delay_s["folder_failed_items"] = 60
+    _, st, log = run(0, {1: failing()}, {}, s)
+    notes, st, _ = run(30, {1: online()}, st, s, log)
+    assert notes == [] and st == {}
