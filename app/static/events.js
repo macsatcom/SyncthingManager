@@ -13,6 +13,6 @@
     }
     document.addEventListener('visibilitychange', function(){ if (!document.hidden && pending) refresh(); });
     var es = new EventSource('/events/stream');
-    ['state','ConfigSaved','FolderSummary','DeviceConnected','DeviceDisconnected','PendingDevicesChanged','PendingFoldersChanged']
+    ['state','ConfigSaved','FolderSummary','DeviceConnected','DeviceDisconnected','PendingDevicesChanged','PendingFoldersChanged','notification']
       .forEach(function(k){ es.addEventListener(k, refresh); });
   })();

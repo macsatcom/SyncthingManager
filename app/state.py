@@ -15,6 +15,7 @@ class InstanceState:
     pending_folders: dict = field(default_factory=dict)
     restart_required: bool = False
     last_event_id: int = 0
+    first_sync_done: bool = False
 
     system_errors: list[dict] = field(default_factory=list)
     failed_items: dict[str, list] = field(default_factory=dict)

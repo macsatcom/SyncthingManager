@@ -7,3 +7,5 @@
 - Plans/specs: `docs/` and `.superpowers/sdd/2026-12-17-syncthing-manager-poc/` (brief, global-constraints).
 - Integration: `docker-compose.test.yml` = two real syncthing:2 (st-a :18384 key-a, st-b :28384 key-b); peers use `tcp://st-a:22000` over the compose network. Host header `localhost` passes hostcheck via port mapping.
 - Gotcha (verified live): Syncthing allows folder IDs with "/", but `GET /rest/config/folders/a%2Fb` (and raw `a/b`) returns 404 even when it exists, so 404 ≠ absent. We reject "/" in IDs for wizard and pending-accept.
+- Notifications: engine in `app/notify` (`evaluate` is pure, clock-injected); first-ever seeding is silent and waits for every listener's `first_sync_done`; state/settings/feed live in SQLite (`notify_kv`, `notifications`).
+- SSE only forwards `UI_EVENTS` (app/routes/sse.py) and events.js listeners; add new bus types to both (runner publishes `notification`).

@@ -14,6 +14,7 @@
     <a href="/instances" class="{{ 'on' if active == 'instances' }}">Instances</a>
     <a href="/pending" class="{{ 'on' if active == 'pending' }}">Pending{% set pc = pending_count(request) %}{% if pc %} <span class="badge">{{ pc }}</span>{% endif %}</a>
     <a href="/errors" class="{{ 'on' if active == 'errors' }}">Errors<span id="err-badge" hx-get="/errors/badge" hx-trigger="load, refresh from:body" hx-swap="innerHTML"></span></a>
+    <a href="/notifications" class="{{ 'on' if active == 'notifications' }}">Notifications</a>
     <a href="/wizard" class="{{ 'on' if active == 'wizard' }}">New share</a>
   </nav>
   <main>{% block content %}{% endblock %}</main>

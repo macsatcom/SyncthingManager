@@ -8,7 +8,7 @@ router = APIRouter()
 
 # Only what the browser reacts to (see app/static/events.js); the bus itself still carries every event.
 UI_EVENTS = {"state", "ConfigSaved", "FolderSummary", "DeviceConnected", "DeviceDisconnected",
-             "PendingDevicesChanged", "PendingFoldersChanged"}
+             "PendingDevicesChanged", "PendingFoldersChanged", "notification"}
 
 
 async def event_stream(bus, keepalive: float = 15):

@@ -88,6 +88,7 @@ class InstanceListener:
         await self.refresh_errors(status)
         self._last_error_refresh = self._clock()
         s.online, s.error = True, None
+        s.first_sync_done = True
         self._needs_resync = False
         self._pub("state")
 
@@ -161,6 +162,7 @@ class InstanceListener:
                 raise
             except SyncthingError as e:
                 self.state.online, self.state.error = False, f"{e.kind}: {e}"
+                self.state.first_sync_done = True
                 self._needs_resync = True
                 self._pub("state")
                 await self._sleep(backoff)
@@ -168,6 +170,7 @@ class InstanceListener:
             except Exception as e:  # keep listener alive
                 log.exception("listener error")
                 self.state.online, self.state.error = False, str(e)
+                self.state.first_sync_done = True
                 self._needs_resync = True
                 self._pub("state")
                 await self._sleep(backoff)

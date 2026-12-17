@@ -12,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from app.bus import EventBus
 from app.db import InstanceStore
 from app.listener import start_listener, stop_listener
-from app.routes import config_edit as config_edit_routes, settings_edit as settings_edit_routes, errors as errors_routes, instances as instances_routes, overview as overview_routes, pending as pending_routes, wizard as wizard_routes, sse as sse_routes
+from app.routes import config_edit as config_edit_routes, settings_edit as settings_edit_routes, errors as errors_routes, instances as instances_routes, overview as overview_routes, pending as pending_routes, wizard as wizard_routes, sse as sse_routes, notifications as notifications_routes
 from app.settings import Settings
 from app.notify.channels import Dispatcher, UIChannel
 from app.notify.runner import NotifyRunner
@@ -68,6 +68,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(pending_routes.router)
     app.include_router(errors_routes.router)
     app.include_router(wizard_routes.router)
+    app.include_router(notifications_routes.router)
 
     return app
 

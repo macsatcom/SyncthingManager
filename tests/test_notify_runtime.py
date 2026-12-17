@@ -17,7 +17,7 @@ def note(t=0.0, key="k", channels=("ui",), iid=1, name="Bongo", typ="folder_erro
 
 
 def failing():
-    return InstanceState(online=True, config={"folders": [{"id": "audio", "label": "Audio"}]},
+    return InstanceState(first_sync_done=True, online=True, config={"folders": [{"id": "audio", "label": "Audio"}]},
                          failed_items={"audio": [FailedGroup("no space", 812, ["a"])]})
 
 
@@ -28,7 +28,7 @@ def make(tmp_path, issues=True, clock=None):
         istore.add(Instance(id=None, name="Bongo", base_url="http://x", api_key="k"))
     app = SimpleNamespace(state=SimpleNamespace(
         store=istore, bus=EventBus(),
-        listeners={1: SimpleNamespace(state=failing() if issues else InstanceState(
+        listeners={1: SimpleNamespace(state=failing() if issues else InstanceState(first_sync_done=True,
             online=True, config={"folders": []}))}))
     ns = NotifyStore(db)
     r = NotifyRunner(app, ns, Dispatcher({"ui": UIChannel(ns)}), clock=clock or (lambda: 1000.0))
@@ -93,7 +93,7 @@ async def test_dispatcher_channel_error_isolated(tmp_path, caplog):
 
 async def test_runner_tick_persists_and_dispatches(tmp_path):
     app, ns, r = make(tmp_path, issues=True)
-    app.state.listeners[1].state = InstanceState(online=True, config={"folders": []})
+    app.state.listeners[1].state = InstanceState(first_sync_done=True, online=True, config={"folders": []})
     await r.tick()
     assert ns.is_seeded() and ns.list_notifications() == []
     app.state.listeners[1].state = failing()
@@ -122,3 +122,38 @@ async def test_deleted_instance_state_dropped(tmp_path):
     app.state.listeners.clear()
     await r.tick()
     assert ns.load_state() == {} and ns.list_notifications() == []
+
+
+async def test_unseeded_waits_for_listener_first_sync(tmp_path):
+    app, ns, r = make(tmp_path)
+    st = InstanceState(online=True, config={"folders": []})
+    app.state.listeners[1].state = st
+    await r.tick()
+    assert not ns.is_seeded() and ns.load_state() == {} and ns.list_notifications() == []
+    st.first_sync_done = True
+    st.config = {"folders": [{"id": "audio", "label": "Audio"}]}
+    st.failed_items = {"audio": [FailedGroup("no space", 812, ["a"])]}
+    await r.tick()
+    assert ns.is_seeded() and ns.load_state() and ns.list_notifications() == []
+
+
+async def test_zero_instances_seed_immediately(tmp_path):
+    app, ns, r = make(tmp_path)
+    app.state.store.delete(1)
+    app.state.listeners.clear()
+    await r.tick()
+    assert ns.is_seeded()
+
+
+async def test_runner_publishes_notification_event(tmp_path):
+    app, ns, r = make(tmp_path, issues=False)
+    await r.tick()
+    q = app.state.bus.subscribe()
+    app.state.listeners[1].state = failing()
+    await r.tick()
+    msgs = []
+    while not q.empty():
+        msgs.append(q.get_nowait()["type"])
+    assert "notification" in msgs
+    await r.tick()
+    assert q.empty()

@@ -1,0 +1,24 @@
+{% if not rows %}<p class="muted">No notifications yet.</p>{% else %}
+<table class="table">
+  <thead><tr><th>Time</th><th>Instance</th><th>Type</th><th>Message</th><th>Channels</th></tr></thead>
+  <tbody>
+  {% for n in rows %}
+  <tr>
+    <td class="small">{{ n.time|int|timestamp }}</td>
+    <td>{{ n.instance_name if n.instance_id else "—" }}</td>
+    <td>{{ types[n.type].label if n.type in types else n.type }}
+      <span class="pill {{ 'bad' if n.severity == 'error' else 'warn' if n.severity == 'warning' else '' }}">{{ n.severity }}</span></td>
+    <td><strong>{{ n.title }}</strong>
+      {% if n.resolved %}<span class="pill ok">resolved</span>{% endif %}
+      {% if n.reminder %}<span class="pill">reminder</span>{% endif %}
+      <div class="small muted">{{ n.text }}</div></td>
+    <td class="small">{{ n.channels|join(", ") }}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+<div class="row">
+  {% if page > 1 %}<a class="btn" href="/notifications?page={{ page - 1 }}">Newer</a>{% endif %}
+  {% if more %}<a class="btn" href="/notifications?page={{ page + 1 }}">Older</a>{% endif %}
+</div>
+{% endif %}

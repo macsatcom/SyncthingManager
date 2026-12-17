@@ -30,6 +30,8 @@ class NotifyRunner:
             state = {k: v for k, v in self.store.load_state().items() if v.instance_id in ids}
             settings = self.store.load_settings()
             seeded = self.store.is_seeded()
+            if not seeded and not all(st.first_sync_done for st in states.values()):
+                return
             issues, down = current_issues(instances, states)
             notes, new, log_ = evaluate(now, issues, down, state, settings, self.store.load_sent_log(), seeded)
             self.store.save_state(new)
@@ -40,6 +42,8 @@ class NotifyRunner:
                 self.store.prune(now - settings.retention_days * 86400)
                 self._last_prune = now
             await self.dispatcher.dispatch(notes)
+            if notes:
+                self.app.state.bus.publish({"instance_id": 0, "type": "notification", "data": {}})
 
     async def _safe_tick(self) -> None:
         try:
