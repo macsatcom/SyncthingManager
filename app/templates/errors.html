@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}Errors · SyncthingManager{% endblock %}
+{% block content %}
+<header class="page-head"><h1>Errors</h1></header>
+<section id="errors-list" hx-get="/errors/fragment" hx-trigger="refresh from:body" hx-swap="innerHTML">
+{% include "errors_list.html" %}
+</section>
+{% endblock %}

@@ -1,0 +1,24 @@
+{% if error %}<p class="err">{{ error }}</p>{% endif %}
+{% for s in sections %}
+<div class="card" id="instance-{{ s.inst.id }}">
+  <h2><a href="/i/{{ s.inst.id }}">{{ s.inst.name }}</a></h2>
+  {% for i in s.issues %}
+  <div class="issue">
+    <div class="row between">
+      <div><span class="pill {{ 'bad' if i.severity == 'error' else 'warn' }}">{{ i.severity }}</span>
+        <strong>{{ i.title }}</strong>{% if i.count and i.kind == 'failed_items' %} <span class="muted">× {{ i.count }}</span>{% endif %}</div>
+      {% if i.kind == 'system_error' %}
+      <button class="btn" hx-post="/instances/{{ s.inst.id }}/errors/clear" hx-target="#errors-list" hx-swap="innerHTML">Clear</button>
+      {% endif %}
+    </div>
+    {% if i.detail %}<div class="small muted">{{ i.detail }}</div>{% endif %}
+    {% if i.folder_id %}<div class="small">Folder: <a href="/i/{{ s.inst.id }}/folders/{{ i.folder_id }}">{{ s.labels.get(i.folder_id, i.folder_id) }}</a></div>{% endif %}
+    {% if i.link %}<div class="small"><a href="{{ i.link }}">View</a></div>{% endif %}
+    {% if i.samples %}<details class="small"><summary>Sample paths ({{ i.samples|length }} of {{ i.count }})</summary>
+      <ul class="mono">{% for p in i.samples %}<li>{{ p }}</li>{% endfor %}</ul></details>{% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% endfor %}
+{% if good %}<p class="muted">All good: {{ good|join(", ") }}</p>{% endif %}
+{% if not sections and not good %}<p class="muted">No instances yet.</p>{% endif %}

@@ -40,11 +40,7 @@
     if (changed) cy.layout({name: 'circle', animate: false}).run();
   }
   load();
-  var t;
-  function refresh(){ clearTimeout(t); t = setTimeout(function(){ htmx.trigger(document.body, 'refresh'); load(); }, 300); }
-  var es = new EventSource('/events/stream');
-  ['state','ConfigSaved','FolderSummary','DeviceConnected','DeviceDisconnected','PendingDevicesChanged','PendingFoldersChanged']
-    .forEach(function(k){ es.addEventListener(k, refresh); });
+  document.body.addEventListener('refresh', load);
 })();
 </script>
 {% endblock %}

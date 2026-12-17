@@ -48,3 +48,5 @@ a.plain{text-decoration:none}
 .badge{background:var(--ok,#2a7);color:#fff;border-radius:999px;padding:0 .45rem;font-size:.75rem;margin-left:.3rem}
 .wz-part{padding:.4rem 0;border-bottom:1px solid var(--line)}.wz-cfg{margin:.4rem 0 .2rem 1.6rem}
 .wz-cfg label{display:flex;flex-direction:column;gap:.25rem}
+.badge.badge-err{background:var(--bad)}.badge.badge-warn{background:#e0a100}
+.issue{padding:.4rem 0;border-top:1px solid #0001}

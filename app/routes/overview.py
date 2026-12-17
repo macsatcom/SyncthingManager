@@ -3,6 +3,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse
 
+from app.issues import collect_issues, count_issues
 from app.mesh import build_mesh
 from app.routes.instances import templates
 from app.st_client import SyncthingError
@@ -34,7 +35,11 @@ def _cards(request: Request, error: str | None = None):
     for i in request.app.state.store.list():
         l = request.app.state.listeners.get(i.id)
         rows.append({"inst": i, "st": l.state if l else None})
-    return templates.TemplateResponse(request, "overview_instances.html", {"rows": rows, "error": error})
+    insts = request.app.state.store.list()
+    states = {iid: l.state for iid, l in request.app.state.listeners.items()}
+    issues = collect_issues(insts, states)
+    counts = {i.id: count_issues([x for x in issues if x.instance_id == i.id]) for i in insts}
+    return templates.TemplateResponse(request, "overview_instances.html", {"rows": rows, "error": error, "counts": counts})
 
 
 @router.get("/", response_class=HTMLResponse)
