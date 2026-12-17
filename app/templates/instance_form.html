@@ -2,10 +2,11 @@
 {% block title %}{{ "Edit" if inst.id else "Add" }} instance · SyncthingManager{% endblock %}
 {% block content %}
 <header class="page-head"><h1>{{ "Edit" if inst.id else "Add" }} instance</h1></header>
+{% if error %}<p class="pill bad" role="alert">{{ error }}</p>{% endif %}
 <form method="post" action="{{ action }}" class="card form" id="inst-form">
   <label>Name <input name="name" value="{{ inst.name }}" required></label>
   <label>Base URL <input name="base_url" value="{{ inst.base_url }}" required placeholder="http://localhost:8384"></label>
-  <label>API key <input name="api_key" value="{{ inst.api_key }}" required></label>
+  <label>API key <input type="password" autocomplete="off" name="api_key" value="{{ inst.api_key }}" required></label>
   <label>Host header <input name="host_header" value="{{ inst.host_header }}">
     <small class="muted">Sent as Host; Syncthing rejects unknown hosts.</small></label>
   <label class="check"><input type="checkbox" name="verify_tls" {{ "checked" if inst.verify_tls }}> Verify TLS certificate</label>

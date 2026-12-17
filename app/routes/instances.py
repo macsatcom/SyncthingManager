@@ -1,5 +1,7 @@
 from pathlib import Path
 
+from urllib.parse import urlparse
+
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
@@ -40,8 +42,25 @@ def _form(
     )
 
 
+def _valid_url(url: str) -> bool:
+    try:
+        u = urlparse(url)
+        return u.scheme in ("http", "https") and bool(u.hostname)
+    except ValueError:
+        return False
+
+
 def _short(my_id: str | None) -> str:
     return my_id.split("-")[0] if my_id else ""
+
+
+def _invalid(request: Request, inst: Instance, action: str):
+    return templates.TemplateResponse(
+        request, "instance_form.html",
+        {"inst": inst, "action": action, "active": "instances",
+         "error": "Invalid base URL: must start with http:// or https:// and include a host."},
+        status_code=422,
+    )
 
 
 @router.get("/instances", response_class=HTMLResponse)
@@ -63,22 +82,32 @@ def new_form(request: Request):
 
 @router.post("/instances/new")
 async def create(request: Request, f: dict = Depends(_form)):
-    inst = request.app.state.store.add(_build(**f))
+    inst = _build(**f)
+    if not _valid_url(inst.base_url):
+        return _invalid(request, inst, "/instances/new")
+    inst = request.app.state.store.add(inst)
     await start_listener(request.app, inst)
     return RedirectResponse("/instances", status_code=303)
 
 
 @router.post("/instances/test", response_class=HTMLResponse)
 async def test_connection(request: Request, f: dict = Depends(_form)):
-    client = SyncthingClient(_build(**f))
     ctx = {}
+    client = None
     try:
+        inst = _build(**f)
+        if not _valid_url(inst.base_url):
+            raise SyncthingError("Invalid base URL", "unreachable")
+        client = SyncthingClient(inst)
         v = await client.get("/rest/system/version")
         ctx["version"] = (v or {}).get("version", "?")
     except SyncthingError as e:
         ctx["kind"], ctx["message"] = e.kind, str(e)
+    except Exception as e:
+        ctx["kind"], ctx["message"] = "error", f"{type(e).__name__}: {e}"
     finally:
-        await client.aclose()
+        if client:
+            await client.aclose()
     return templates.TemplateResponse(request, "test_result.html", ctx)
 
 
@@ -101,6 +130,8 @@ def edit_form(request: Request, iid: int):
 async def edit(request: Request, iid: int, f: dict = Depends(_form)):
     _get_or_404(request, iid)
     inst = _build(**f, id=iid)
+    if not _valid_url(inst.base_url):
+        return _invalid(request, inst, f"/instances/{iid}/edit")
     request.app.state.store.update(inst)
     await start_listener(request.app, inst)
     return RedirectResponse("/instances", status_code=303)

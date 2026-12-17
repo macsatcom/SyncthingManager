@@ -114,3 +114,30 @@ def test_test_connection_reports_error_kind(client):
     )
     r = client.post("/instances/test", data=FORM)
     assert "hostcheck" in r.text
+
+
+@pytest.mark.parametrize("bad", ["localhost:8384", "ftp://x", "http://", "nonsense"])
+def test_invalid_base_url_rejected_on_new(client, bad):
+    r = client.post("/instances/new", data={**FORM, "base_url": bad})
+    assert r.status_code == 422 and "base URL" in r.text
+    assert client.app.state.store.list() == []
+
+
+def test_invalid_base_url_rejected_on_edit(client):
+    client.post("/instances/new", data=FORM)
+    iid = client.app.state.store.list()[0].id
+    r = client.post(f"/instances/{iid}/edit", data={**FORM, "base_url": "nope"})
+    assert r.status_code == 422
+    assert client.app.state.store.get(iid).base_url == "http://localhost:8384"
+
+
+def test_test_endpoint_invalid_url_returns_fragment(client):
+    r = client.post("/instances/test", data={**FORM, "base_url": "nope"})
+    assert r.status_code == 200 and "pill bad" in r.text
+
+
+def test_name_with_quote_renders_safely(client):
+    client.post("/instances/new", data={**FORM, "name": "o'x\"<script>"})
+    html = client.get("/instances").text
+    assert "<script>" not in html.split("</nav>")[1]
+    assert "onsubmit=\"return confirm('Delete o'x" not in html
