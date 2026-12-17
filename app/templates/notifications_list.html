@@ -12,7 +12,7 @@
       {% if n.resolved %}<span class="pill ok">resolved</span>{% endif %}
       {% if n.reminder %}<span class="pill">reminder</span>{% endif %}
       <div class="small muted">{{ n.text }}</div></td>
-    <td class="small">{{ n.channels|join(", ") }}</td>
+    <td class="small">{% for ch in n.channels %}{{ (ch if ch == "ui" else chan_names.get(ch, "deleted channel")) }}{{ ", " if not loop.last }}{% endfor %}</td>
   </tr>
   {% endfor %}
   </tbody>

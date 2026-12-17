@@ -36,3 +36,20 @@ Syncthing rejects unknown `Host` headers with 403 "Host check error", so the app
 Register: A = `http://localhost:18384`, key `key-a`, peer_address `tcp://st-a:22000`, base folder `/var/syncthing`;
 B = `http://localhost:28384`, key `key-b`, peer_address `tcp://st-b:22000`, base folder `/var/syncthing/other`.
 Then run the wizard. Tear down: `docker compose -f docker-compose.test.yml down -v`.
+
+## Notification channels
+
+UI → Notifications → Channels. Each channel is enabled per notification type in Notifications → Settings (new channels start unticked).
+
+**Telegram:** talk to @BotFather, `/newbot`, copy the token. Send any message to your bot, then get your chat id from
+`https://api.telegram.org/bot<TOKEN>/getUpdates` (`message.chat.id`) or from @userinfobot. Add a Telegram channel with token + chat id, then press Test.
+
+**Signal** (via a local signal-cli REST API container):
+
+    docker compose --profile signal up -d signal-api
+
+Open http://127.0.0.1:9922/v1/qrcodelink?device_name=syncthingmanager and scan it in the Signal app (Settings → Linked devices).
+Add a Signal channel: API URL `http://127.0.0.1:9922` (the app uses host networking), from = your number, to = recipient number(s)
+(one per line). Sending to yourself shows up as "Note to Self".
+
+**Custom:** any [Apprise URL](https://github.com/caronc/apprise/wiki).

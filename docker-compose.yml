@@ -12,3 +12,14 @@ services:
       - ./data:/data
       - ./:/src
     working_dir: /src
+
+  signal-api:
+    image: bbernhard/signal-cli-rest-api
+    profiles: ["signal"]
+    environment:
+      MODE: native
+    volumes:
+      - ./data/signal:/home/.local/share/signal-cli
+    ports:
+      - "127.0.0.1:9922:8080"
+    restart: unless-stopped

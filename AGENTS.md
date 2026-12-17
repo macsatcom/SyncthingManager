@@ -9,3 +9,4 @@
 - Gotcha (verified live): Syncthing allows folder IDs with "/", but `GET /rest/config/folders/a%2Fb` (and raw `a/b`) returns 404 even when it exists, so 404 ≠ absent. We reject "/" in IDs for wizard and pending-accept.
 - Notifications: engine in `app/notify` (`evaluate` is pure, clock-injected); first-ever seeding is silent and waits for every listener's `first_sync_done`; state/settings/feed live in SQLite (`notify_kv`, `notifications`).
 - SSE only forwards `UI_EVENTS` (app/routes/sse.py) and events.js listeners; add new bus types to both (runner publishes `notification`).
+- Channels: user-defined Apprise channels in SQLite (`notify_channels`), keys `ui` / `ch:<id>`; only the URL is stored (secrets masked via `mask_url`, blank secret on edit keeps old). Signal via optional compose profile `signal` (`signal-api`, http://127.0.0.1:9922).

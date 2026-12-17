@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}{{ kind_label }} channel · SyncthingManager{% endblock %}
+{% block content %}
+<header class="page-head row between"><h1>{{ 'Edit' if ch else 'New' }} {{ kind_label }} channel</h1><a class="btn" href="/notifications/channels">Back</a></header>
+{% for e in errors %}<p class="err">{{ e }}</p>{% endfor %}
+<form method="post" class="card" action="{{ '/notifications/channels/%d/edit' % ch.id if ch else '/notifications/channels/new?kind=' ~ kind }}">
+  <p><label>Name <input name="name" value="{{ name }}" required></label></p>
+  {% if kind == "telegram" %}
+  <p><label>Bot token <input name="token" autocomplete="off" {{ '' if ch else 'required' }} placeholder="{{ 'unchanged — leave blank to keep' if ch else '123456:ABC...' }}"></label></p>
+  <p><label>Chat id <input name="chat_id" value="{{ pre.chat_id }}" required placeholder="123456789, -100…, or @channel"></label></p>
+  {% elif kind == "signal" %}
+  <p><label>API URL <input name="api" value="{{ pre.api or 'http://127.0.0.1:9922' }}" required></label></p>
+  <p><label>From (your number) <input name="from_no" value="{{ pre.from_no }}" required placeholder="+4512345678"></label></p>
+  <p><label>To (one per line) <textarea name="to" rows="3" required>{{ pre.to }}</textarea></label></p>
+  {% else %}
+  <p><label>Apprise URL <input name="url" autocomplete="off" {{ '' if ch else 'required' }} placeholder="{{ 'unchanged — leave blank to keep' if ch else 'e.g. ntfy://topic' }}"></label></p>
+  {% endif %}
+  <button class="btn primary" type="submit">Save</button>
+</form>
+{% endblock %}

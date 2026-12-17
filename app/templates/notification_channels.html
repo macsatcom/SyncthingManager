@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Notification channels · SyncthingManager{% endblock %}
+{% block content %}
+<header class="page-head row between"><h1>Notification channels</h1><a class="btn" href="/notifications/settings">Back to settings</a></header>
+<p class="row">Add:
+  {% for k, label in kinds.items() %}<a class="btn" href="/notifications/channels/new?kind={{ k }}">{{ label }}</a>{% endfor %}</p>
+{% if not channels %}<p class="muted">No channels yet. The UI feed is always available.</p>{% else %}
+<table class="table">
+  <thead><tr><th>Name</th><th>Kind</th><th>URL</th><th>Enabled</th><th></th></tr></thead>
+  <tbody>
+  {% for c, masked in channels %}
+  <tr>
+    <td>{{ c.name }}</td>
+    <td>{{ kinds[c.kind] }}</td>
+    <td class="small"><code>{{ masked }}</code></td>
+    <td><form method="post" action="/notifications/channels/{{ c.id }}/toggle"><button class="btn" type="submit">{{ 'On' if c.enabled else 'Off' }}</button></form></td>
+    <td class="row">
+      <button class="btn" hx-post="/notifications/channels/{{ c.id }}/test" hx-target="next .test-result" hx-swap="innerHTML">Test</button>
+      <span class="test-result small"></span>
+      <a class="btn" href="/notifications/channels/{{ c.id }}/edit">Edit</a>
+      <form method="post" action="/notifications/channels/{{ c.id }}/delete" onsubmit="return confirm({{ ('Delete ' ~ c.name ~ '?')|tojson|forceescape }})"><button class="btn" type="submit">Delete</button></form>
+    </td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endblock %}

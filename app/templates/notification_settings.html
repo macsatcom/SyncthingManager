@@ -1,23 +1,25 @@
 {% extends "base.html" %}
 {% block title %}Notification settings · SyncthingManager{% endblock %}
 {% block content %}
-<header class="page-head row between"><h1>Notification settings</h1><a class="btn" href="/notifications">Back to feed</a></header>
+<header class="page-head row between"><h1>Notification settings</h1><span><a class="btn" href="/notifications/channels">Channels</a> <a class="btn" href="/notifications">Back to feed</a></span></header>
 {% if flash %}<p class="flash">{{ flash }}</p>{% endif %}
 {% if error %}<p class="err">{{ error }}</p>{% endif %}
 <form method="post" action="/notifications/settings" class="card">
   <table class="table">
-    <thead><tr><th>Type</th>{% for ch in channels %}<th>{{ ch }}</th>{% endfor %}<th>Delay (min)</th><th>Reminder (h, 0 = off)</th><th>Hourly cap</th></tr></thead>
+    <thead><tr><th>Type</th>{% for ch in channels %}<th{% if not ch.enabled %} class="muted" title="disabled"{% endif %}>{{ ch.name }}</th>{% endfor %}<th>Delay (min)</th><th>Reminder (h, 0 = off)</th><th>Hourly cap</th><th>Resolve after (min)</th></tr></thead>
     <tbody>
     {% for t in form_types %}
     <tr>
       <td>{{ t.label }} <span class="pill {{ 'bad' if t.severity == 'error' else 'warn' }}">{{ t.severity }}</span></td>
-      {% for ch in channels %}<td><input type="checkbox" name="en_{{ t.key }}_{{ ch }}" {{ 'checked' if ch in v.enabled[t.key] }}></td>{% endfor %}
+      {% for ch in channels %}<td{% if not ch.enabled %} class="muted"{% endif %}><input type="checkbox" name="en_{{ t.key }}_{{ ch.key }}" {{ 'checked' if ch.key in v.enabled[t.key] }}></td>{% endfor %}
       <td><input type="number" min="0" step="1" name="delay_{{ t.key }}" value="{{ v.delay[t.key] }}" style="width:5rem">
         <span class="small muted">default: {{ t.default_delay_s // 60 }} min</span></td>
       <td><input type="number" min="0" step="1" name="reminder_{{ t.key }}" value="{{ v.reminder[t.key] }}" style="width:5rem">
         <span class="small muted">default: {{ t.default_reminder_s // 3600 }} h</span></td>
       <td><input type="number" min="0" step="1" name="cap_{{ t.key }}" value="{{ v.cap[t.key] }}" style="width:5rem">
         <span class="small muted">default: {{ default_cap }}</span></td>
+      <td><input type="number" min="0" step="1" name="resolve_{{ t.key }}" value="{{ v.resolve[t.key] }}" style="width:5rem">
+        <span class="small muted">default: {{ default_resolve }} min</span></td>
     </tr>
     {% endfor %}
     </tbody>
