@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from app.bus import EventBus
 from app.db import InstanceStore
 from app.listener import start_listener, stop_listener
-from app.routes import config_edit as config_edit_routes, instances as instances_routes, overview as overview_routes, sse as sse_routes
+from app.routes import config_edit as config_edit_routes, instances as instances_routes, overview as overview_routes, pending as pending_routes, sse as sse_routes
 from app.settings import Settings
 
 
@@ -43,6 +43,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(overview_routes.router)
     app.include_router(sse_routes.router)
     app.include_router(config_edit_routes.router)
+    app.include_router(pending_routes.router)
 
     return app
 

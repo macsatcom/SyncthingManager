@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Pending · SyncthingManager{% endblock %}
+{% block content %}
+<header class="page-head"><h1>Pending</h1></header>
+{% if flash %}<p class="flash">{{ flash }}</p>{% endif %}
+{% if error %}<p class="err">{{ error }}</p>{% endif %}
+{% for g in groups %}
+<section>
+  <h2>{{ g.inst.name }}{% if not g.st.online %} <span class="muted small">down</span>{% endif %}</h2>
+  {% if not g.devices and not g.folders %}<p class="muted">Nothing pending.</p>{% endif %}
+  {% if g.devices %}
+  <table>
+    <thead><tr><th>Device</th><th>ID</th><th>Address</th><th>Time</th><th></th></tr></thead>
+    <tbody>{% for d in g.devices %}
+    <tr>
+      <td>{{ d.name or '—' }}</td><td class="mono" title="{{ d.id }}">{{ d.short }}</td>
+      <td class="mono">{{ d.address }}</td><td>{{ d.time }}</td>
+      <td class="row">
+        <form method="post" action="/pending/{{ g.inst.id }}/devices/{{ d.id|urlencode }}/accept"><button class="btn primary">Accept</button></form>
+        <form method="post" action="/pending/{{ g.inst.id }}/devices/{{ d.id|urlencode }}/dismiss"><button class="btn">Dismiss</button></form>
+      </td>
+    </tr>{% endfor %}</tbody>
+  </table>
+  {% endif %}
+  {% if g.folders %}
+  <table>
+    <thead><tr><th>Folder</th><th>Offered by</th><th>Path</th><th>Type</th><th></th></tr></thead>
+    <tbody>{% for f in g.folders %}
+    <tr>
+      <td>{{ f.label }} <span class="mono muted small">{{ f.id }}</span></td>
+      <td title="{{ f.dev }}">{{ f.by }}</td>
+      <td colspan="3">
+        <form method="post" action="/pending/{{ g.inst.id }}/folders/{{ f.id|urlencode }}/{{ f.dev|urlencode }}/accept" class="row">
+          <input type="hidden" name="label" value="{{ f.label }}">
+          <input name="path" value="{{ f.path }}" class="mono" required>
+          <select name="type">{% for t in types %}<option value="{{ t }}" {{ 'selected' if t == f.type }}>{{ t }}</option>{% endfor %}</select>
+          <button class="btn primary">Accept</button>
+        </form>
+        <form method="post" action="/pending/{{ g.inst.id }}/folders/{{ f.id|urlencode }}/{{ f.dev|urlencode }}/dismiss"><button class="btn">Dismiss</button></form>
+      </td>
+    </tr>{% endfor %}</tbody>
+  </table>
+  {% endif %}
+</section>
+{% endfor %}
+{% endblock %}

@@ -12,7 +12,7 @@
     <div class="brand">Syncthing<span>Manager</span></div>
     <a href="/" class="{{ 'on' if active == 'overview' }}">Overview</a>
     <a href="/instances" class="{{ 'on' if active == 'instances' }}">Instances</a>
-    <a href="/pending" class="{{ 'on' if active == 'pending' }}">Pending</a>
+    <a href="/pending" class="{{ 'on' if active == 'pending' }}">Pending{% set pc = pending_count(request) %}{% if pc %} <span class="badge">{{ pc }}</span>{% endif %}</a>
     <a href="/wizard" class="{{ 'on' if active == 'wizard' }}">New share</a>
   </nav>
   <main>{% block content %}{% endblock %}</main>
