@@ -16,6 +16,7 @@
     <a href="/errors" class="{{ 'on' if active == 'errors' }}">Errors<span id="err-badge" hx-get="/errors/badge" hx-trigger="load, refresh from:body" hx-swap="innerHTML"></span></a>
     <a href="/notifications" class="{{ 'on' if active == 'notifications' }}">Notifications</a>
     <a href="/wizard" class="{{ 'on' if active == 'wizard' }}">New share</a>
+    {% if request.app.state.settings.password %}<form class="logout" method="post" action="/logout"><button class="btn" type="submit">Sign out</button></form>{% endif %}
   </nav>
   <main>{% block content %}{% endblock %}</main>
   <script src="/static/events.js"></script>

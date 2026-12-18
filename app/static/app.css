@@ -53,3 +53,6 @@ a.plain{text-decoration:none}
 .tabs{display:flex;gap:1rem;border-bottom:1px solid #ccd;margin:1rem 0}
 .tabs a{padding:.4rem .2rem;text-decoration:none;border-bottom:2px solid transparent}
 .tabs a.active{border-bottom-color:var(--accent);font-weight:600}
+.login{margin:12vh auto;width:min(320px,90vw);display:flex;flex-direction:column;gap:.8rem}
+.login h1{font-size:1.2rem;margin:0 0 .4rem}
+.side .logout{margin-top:auto}.side .logout .btn{width:100%}

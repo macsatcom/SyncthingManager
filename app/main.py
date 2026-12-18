@@ -1,13 +1,18 @@
 from pathlib import Path
 import os
+import secrets
+import time
 from contextlib import asynccontextmanager
 
 import uvicorn
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 from fastapi import FastAPI, Request
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
+
+from app.auth import COOKIE, LoginThrottle, check_token, session_key
+from app.routes import auth as auth_routes
 
 from app.bus import EventBus
 from app.db import InstanceStore
@@ -17,6 +22,9 @@ from app.settings import Settings
 from app.notify.channels import Dispatcher, UIChannel
 from app.notify.runner import NotifyRunner
 from app.notify.store import NotifyStore
+
+
+PUBLIC_PATHS = {"/login", "/healthz"}
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -44,6 +52,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.listeners = {}
     app.state.wizard_plans = {}
 
+    app.state.session_secret = secrets.token_bytes(32)
+    app.state.session_key = session_key(app.state.session_secret, settings.password or "")
+    app.state.login_throttle = LoginThrottle()
+
+    @app.middleware("http")
+    async def auth_guard(request: Request, call_next):
+        path = request.url.path
+        if (settings.password and path not in PUBLIC_PATHS and not path.startswith("/static/")
+                and not check_token(app.state.session_key, request.cookies.get(COOKIE), time.time())):
+            if request.headers.get("hx-request"):
+                return Response(status_code=401, headers={"HX-Redirect": "/login"})
+            if path.startswith("/events"):
+                return Response(status_code=401)
+            target = path + (f"?{request.url.query}" if request.url.query else "")
+            return RedirectResponse(f"/login?next={quote(target, safe='/')}", status_code=303)
+        return await call_next(request)
+
     @app.middleware("http")
     async def csrf_guard(request: Request, call_next):
         if request.method not in ("GET", "HEAD", "OPTIONS"):
@@ -59,6 +84,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {"ok": True}
 
     app.mount("/static", StaticFiles(directory=str(Path(__file__).resolve().parent / "static")), name="static")
+    app.include_router(auth_routes.router)
     app.include_router(instances_routes.router)
 
     app.include_router(overview_routes.router)
