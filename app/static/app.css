@@ -56,3 +56,4 @@ a.plain{text-decoration:none}
 .login{margin:12vh auto;width:min(320px,90vw);display:flex;flex-direction:column;gap:.8rem}
 .login h1{font-size:1.2rem;margin:0 0 .4rem}
 .side .logout{margin-top:auto}.side .logout .btn{width:100%}
+.side .version{margin-top:auto;padding:.45rem .7rem}.side .logout+.version{margin-top:.5rem}

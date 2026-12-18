@@ -21,3 +21,12 @@ def test_main_passes_settings_to_uvicorn(monkeypatch, tmp_path):
     assert seen["proxy_headers"] is True and seen["forwarded_allow_ips"] == "10.0.0.1"
     assert seen["log_level"] == "warning"
     assert (tmp_path / "d").is_dir()
+
+
+def test_main_quiets_httpx_request_logs(monkeypatch, tmp_path):
+    import logging
+    monkeypatch.setenv("SM_PASSWORD", "pw")
+    monkeypatch.setenv("SM_DB_PATH", str(tmp_path / "x.db"))
+    monkeypatch.setattr(m.uvicorn, "run", lambda app, **k: None)
+    m.main()
+    assert logging.getLogger("httpx").level == logging.WARNING

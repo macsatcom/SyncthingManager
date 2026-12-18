@@ -104,3 +104,9 @@ def test_cookie_flags(tmp_path):
         assert "HttpOnly" in sc and "samesite=lax" in sc.lower() and "Secure" not in sc
     with client(tmp_path, cookie_secure=True) as c:
         assert "Secure" in login(c).headers["set-cookie"]
+
+
+def test_healthz_reports_version(tmp_path):
+    from app import __version__
+    with client(tmp_path) as c:
+        assert c.get("/healthz").json() == {"ok": True, "version": __version__}

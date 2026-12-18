@@ -1,0 +1,19 @@
+# Changelog
+
+## 1.0.0 – 2026-12-18
+
+First production release (previously a POC).
+
+- Password-protected UI (`SM_PASSWORD`), signed session cookies, login throttling, sign-out.
+- Versioned database schema; existing POC databases are upgraded automatically.
+- Production container: non-root (uid 1000), no dev dependencies, healthcheck, `restart: unless-stopped`, settings via `.env`, pinned dependencies (`requirements.lock`).
+- Configurable listen address, log level and trusted proxies.
+- Online database backups with rotation (`python -m app.backup`).
+- Version shown in the UI and in `/healthz`.
+
+### Upgrading from the POC
+
+1. `cp .env.example .env` and set `SM_PASSWORD`.
+2. `sudo chown -R 1000:1000 data` (the POC container ran as root).
+3. `docker compose up -d --build`.
+4. For development, use `docker compose -f docker-compose.yml -f docker-compose.dev.yml ...` (source mount, test deps, password `dev`).

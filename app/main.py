@@ -11,6 +11,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
+from app import __version__
 from app.migrations import get_or_create_secret, migrate
 from app.auth import COOKIE, LoginThrottle, check_token, session_key
 from app.routes import auth as auth_routes
@@ -46,7 +47,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             for iid in list(app.state.listeners):
                 await stop_listener(app, iid)
 
-    app = FastAPI(title="SyncthingManager", lifespan=lifespan)
+    app = FastAPI(title="SyncthingManager", version=__version__, lifespan=lifespan)
     app.state.settings = settings
     app.state.store = store
     app.state.bus = EventBus()
@@ -83,7 +84,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/healthz")
     def healthz():
-        return {"ok": True}
+        return {"ok": True, "version": __version__}
 
     app.mount("/static", StaticFiles(directory=str(Path(__file__).resolve().parent / "static")), name="static")
     app.include_router(auth_routes.router)
@@ -104,6 +105,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 def main() -> None:
     s = Settings()
     logging.basicConfig(level=s.log_level.upper(), format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    if s.log_level.upper() != "DEBUG":
+        logging.getLogger("httpx").setLevel(logging.WARNING)
     if not s.password:
         raise SystemExit("SM_PASSWORD is not set; refusing to start without a UI password (see .env.example)")
     os.makedirs(os.path.dirname(s.db_path) or ".", exist_ok=True)
