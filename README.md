@@ -46,6 +46,16 @@ Dependencies are pinned in `requirements.lock`; after changing `pyproject.toml`,
   instance. Keep `data/` (and backups) readable only by the owner.
 - `/healthz` is public (no data), for health checks.
 
+## Backups
+
+`python -m app.backup [dest_dir]` writes a consistent copy of the database (safe while the app runs) to
+`data/backups/manager-YYYYmmdd-HHMMSS.db` (mode 0600) and keeps the newest 14. Nightly via host cron:
+
+    0 3 * * * cd /path/to/SyncthingManager && docker compose exec -T app python -m app.backup
+
+Copy `data/backups` off the machine. If you use Signal, also back up `data/signal` (stop `signal-api` first).
+Restore: stop the app, replace `data/manager.db` with a backup (remove any `manager.db-wal`/`-shm`), start it.
+
 ## Add an instance
 
 UI → Instances → New. Fields: name, base URL (e.g. `http://localhost:8384`), API key (Syncthing GUI → Actions → Settings),
