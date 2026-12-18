@@ -1,21 +1,50 @@
-# SyncthingManager (POC)
+# SyncthingManager
 
 Central web UI for managing multiple Syncthing v2 instances (overview/mesh, folder & device edit, pending inbox, new-share wizard).
 
 ## Run
 
-    docker compose up -d --build   # UI on http://localhost:8400 (SM_PORT)
-    docker compose run --rm app pytest -q
+    cp .env.example .env           # set SM_PASSWORD (required)
+    docker compose up -d --build   # UI on http://<host>:8400 (SM_PORT)
 
 Data lives in `./data/manager.db` (`SM_DB_PATH`). The compose file uses `network_mode: host`, so `localhost` ports
-(including SSH tunnels) are reachable from the app. `./` is mounted at `/src`: code edits need only a restart.
+(including SSH tunnels) are reachable from the app. The container runs as uid 1000; when upgrading from the POC (which ran
+as root) run `sudo chown -R 1000:1000 data` once. The database schema upgrades itself on start.
+
+### Development
+
+The dev override mounts the source at `/src` (code edits need only a restart), installs test dependencies and uses
+password `dev`:
+
+    docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
+    docker compose -f docker-compose.yml -f docker-compose.dev.yml run --rm app pytest -q
+
+Dependencies are pinned in `requirements.lock`; after changing `pyproject.toml`, regenerate it with `pip freeze` from a clean install.
 
 ## Security
 
-The manager has **no authentication** and stores/uses each instance's Syncthing API key. Anyone who can reach its port can
-manage (and read the config of) every registered instance. It binds to `0.0.0.0` by default: restrict it with a firewall
-or by binding to localhost/a trusted interface, and only run it on a trusted LAN. A basic CSRF guard rejects cross-site
-POSTs, but it is not a substitute for access control.
+- The UI is protected by a single password (`SM_PASSWORD` in `.env`). Sessions are signed cookies valid for
+  `SM_SESSION_HOURS` (default 7 days); changing the password logs everyone out. Repeated wrong passwords from one address
+  are throttled (5 per 5 minutes).
+- Intended for a trusted LAN or behind a reverse proxy. Plain HTTP is supported; use an SSH tunnel or a TLS proxy if the
+  path isn't trusted. When the proxy serves HTTPS, set `SM_COOKIE_SECURE=1`.
+- **Reverse proxy must preserve the `Host` header** - cross-site POSTs are rejected by comparing `Origin` with `Host`.
+  nginx example:
+
+      location / {
+          proxy_pass http://127.0.0.1:8400;
+          proxy_set_header Host $host;
+          proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+          proxy_set_header X-Forwarded-Proto $scheme;
+          proxy_buffering off;          # live updates (server-sent events)
+          proxy_read_timeout 1h;
+      }
+
+  With a proxy on the same host, consider `SM_HOST=127.0.0.1`. `SM_FORWARDED_ALLOW_IPS` lists the proxies trusted for
+  `X-Forwarded-*` (default `127.0.0.1`).
+- Syncthing API keys are stored unencrypted in `data/manager.db`; anyone with that file controls every registered
+  instance. Keep `data/` (and backups) readable only by the owner.
+- `/healthz` is public (no data), for health checks.
 
 ## Add an instance
 

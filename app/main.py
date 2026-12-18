@@ -1,4 +1,5 @@
 from pathlib import Path
+import logging
 import os
 import time
 from contextlib import asynccontextmanager
@@ -100,7 +101,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     return app
 
 
-if __name__ == "__main__":
+def main() -> None:
     s = Settings()
+    logging.basicConfig(level=s.log_level.upper(), format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    if not s.password:
+        raise SystemExit("SM_PASSWORD is not set; refusing to start without a UI password (see .env.example)")
     os.makedirs(os.path.dirname(s.db_path) or ".", exist_ok=True)
-    uvicorn.run(create_app(s), host="0.0.0.0", port=s.port)
+    uvicorn.run(create_app(s), host=s.host, port=s.port, proxy_headers=True,
+                forwarded_allow_ips=s.forwarded_allow_ips, log_level=s.log_level.lower())
+
+
+if __name__ == "__main__":
+    main()

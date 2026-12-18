@@ -1,17 +1,15 @@
 services:
   app:
-    build:
-      context: .
-      args:
-        INSTALL_DEV: "1"
+    build: .
     network_mode: host
+    env_file:
+      - path: .env
+        required: false
     environment:
-      SM_PORT: "8400"
       SM_DB_PATH: /data/manager.db
     volumes:
       - ./data:/data
-      - ./:/src
-    working_dir: /src
+    restart: unless-stopped
 
   signal-api:
     image: bbernhard/signal-cli-rest-api:0.102

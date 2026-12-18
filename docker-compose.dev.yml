@@ -1,0 +1,12 @@
+# Dev override: docker compose -f docker-compose.yml -f docker-compose.dev.yml ...
+services:
+  app:
+    build:
+      args:
+        INSTALL_DEV: "1"
+    environment:
+      SM_PASSWORD: dev
+    volumes:
+      - ./:/src
+    working_dir: /src
+    restart: "no"
