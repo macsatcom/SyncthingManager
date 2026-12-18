@@ -1,6 +1,7 @@
 # Dev override: docker compose -f docker-compose.yml -f docker-compose.dev.yml ...
 services:
   app:
+    image: syncthingmanager-app-dev
     build:
       args:
         INSTALL_DEV: "1"
