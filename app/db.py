@@ -1,6 +1,8 @@
 import sqlite3
 from dataclasses import dataclass, fields
 
+from app.migrations import migrate
+
 
 @dataclass
 class Instance:
@@ -20,15 +22,7 @@ _COLS = [f.name for f in fields(Instance) if f.name != "id"]
 class InstanceStore:
     def __init__(self, path: str):
         self.path = path
-        with self._conn() as c:
-            c.execute(
-                """CREATE TABLE IF NOT EXISTS instances (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                name TEXT NOT NULL, base_url TEXT NOT NULL, api_key TEXT NOT NULL,
-                host_header TEXT NOT NULL DEFAULT 'localhost',
-                verify_tls INTEGER NOT NULL DEFAULT 0,
-                peer_address TEXT, base_folder TEXT)"""
-            )
+        migrate(path)
 
     def _conn(self):
         c = sqlite3.connect(self.path)

@@ -1,6 +1,5 @@
 from pathlib import Path
 import os
-import secrets
 import time
 from contextlib import asynccontextmanager
 
@@ -11,6 +10,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
+from app.migrations import get_or_create_secret, migrate
 from app.auth import COOKIE, LoginThrottle, check_token, session_key
 from app.routes import auth as auth_routes
 
@@ -29,6 +29,7 @@ PUBLIC_PATHS = {"/login", "/healthz"}
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
+    migrate(settings.db_path)
     store = InstanceStore(settings.db_path)
 
     @asynccontextmanager
@@ -52,7 +53,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.listeners = {}
     app.state.wizard_plans = {}
 
-    app.state.session_secret = secrets.token_bytes(32)
+    app.state.session_secret = get_or_create_secret(settings.db_path)
     app.state.session_key = session_key(app.state.session_secret, settings.password or "")
     app.state.login_throttle = LoginThrottle()
 

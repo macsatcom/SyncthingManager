@@ -2,6 +2,7 @@ import json
 import sqlite3
 from dataclasses import asdict, dataclass, fields, replace
 
+from app.migrations import migrate
 from app.notify.engine import IssueState, Notification
 from app.notify.channels_def import ChannelDef
 from app.notify.types import Settings, default_settings
@@ -18,21 +19,7 @@ _NCOLS = [f.name for f in fields(Notification)]
 class NotifyStore:
     def __init__(self, path: str):
         self.path = path
-        with self._conn() as c:
-            c.execute("CREATE TABLE IF NOT EXISTS notify_kv (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
-            c.execute(
-                """CREATE TABLE IF NOT EXISTS notifications (
-                id INTEGER PRIMARY KEY AUTOINCREMENT, time REAL NOT NULL, type TEXT NOT NULL,
-                severity TEXT NOT NULL, instance_id INTEGER NOT NULL, instance_name TEXT NOT NULL,
-                folder_id TEXT, folder_label TEXT, key TEXT NOT NULL, title TEXT NOT NULL,
-                text TEXT NOT NULL, resolved INTEGER NOT NULL, reminder INTEGER NOT NULL,
-                channels TEXT NOT NULL)"""
-            )
-            c.execute(
-                """CREATE TABLE IF NOT EXISTS notify_channels (
-                id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, kind TEXT NOT NULL,
-                url TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1)""")
-        c.close()
+        migrate(path)
 
     def _conn(self):
         c = sqlite3.connect(self.path)
