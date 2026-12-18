@@ -41,7 +41,10 @@ Dependencies are pinned in `requirements.lock`; after changing `pyproject.toml`,
       }
 
   With a proxy on the same host, consider `SM_HOST=127.0.0.1`. `SM_FORWARDED_ALLOW_IPS` lists the proxies trusted for
-  `X-Forwarded-*` (default `127.0.0.1`).
+  `X-Forwarded-*` (default `127.0.0.1`). If the proxy runs on another machine, add its IP; otherwise all users share one
+  login-throttle bucket. Don't use `*` unless the port is reachable only through the proxy - clients could fake their
+  address and bypass the throttle.
+- Logging out removes the cookie from the browser; to revoke all sessions (e.g. a leaked cookie) change `SM_PASSWORD`.
 - Syncthing API keys are stored unencrypted in `data/manager.db`; anyone with that file controls every registered
   instance. Keep `data/` (and backups) readable only by the owner.
 - `/healthz` is public (no data), for health checks.

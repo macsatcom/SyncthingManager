@@ -1,7 +1,7 @@
 import hashlib
 import hmac
+import threading
 import time
-from collections import defaultdict
 
 COOKIE = "sm_session"
 
@@ -39,20 +39,28 @@ def safe_next(n: str | None) -> str:
 
 
 class LoginThrottle:
+    """Per-IP failed-login budget. attempt() reserves a slot atomically; reset() releases it on success."""
+
     def __init__(self, max_failures: int = 5, window_s: float = 300):
         self.max_failures, self.window_s = max_failures, window_s
-        self._fails: dict[str, list[float]] = defaultdict(list)
+        self._fails: dict[str, list[float]] = {}
+        self._lock = threading.Lock()
 
-    def _recent(self, ip: str, now: float) -> list[float]:
-        self._fails[ip] = [t for t in self._fails[ip] if now - t < self.window_s]
-        return self._fails[ip]
-
-    def blocked(self, ip: str, now: float | None = None) -> bool:
-        return len(self._recent(ip, now or time.time())) >= self.max_failures
-
-    def fail(self, ip: str, now: float | None = None) -> None:
-        now = now or time.time()
-        self._recent(ip, now).append(now)
+    def attempt(self, ip: str, now: float | None = None) -> bool:
+        now = time.time() if now is None else now
+        with self._lock:
+            for k in list(self._fails):
+                self._fails[k] = [t for t in self._fails[k] if now - t < self.window_s]
+                if not self._fails[k]:
+                    del self._fails[k]
+            fails = self._fails.setdefault(ip, [])
+            if len(fails) >= self.max_failures:
+                return False
+            fails.append(now)
+            return True
 
     def reset(self, ip: str) -> None:
-        self._fails.pop(ip, None)
+        with self._lock:
+            fails = self._fails.get(ip)
+            if fails:
+                fails.pop()

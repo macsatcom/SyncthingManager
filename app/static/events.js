@@ -15,4 +15,6 @@
     var es = new EventSource('/events/stream');
     ['state','ConfigSaved','FolderSummary','DeviceConnected','DeviceDisconnected','PendingDevicesChanged','PendingFoldersChanged','notification']
       .forEach(function(k){ es.addEventListener(k, refresh); });
+    // A 401 (expired session) closes the stream for good; reload so the auth redirect applies.
+    es.onerror = function(){ if (es.readyState === EventSource.CLOSED) setTimeout(function(){ location.reload(); }, 5000); };
   })();

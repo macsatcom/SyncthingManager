@@ -28,10 +28,9 @@ def login_page(request: Request, next: str = "/"):
 def login(request: Request, password: str = Form(""), next: str = Form("/")):
     s, throttle, ip = request.app.state.settings, request.app.state.login_throttle, _ip(request)
     nxt = safe_next(next)
-    if throttle.blocked(ip):
+    if not throttle.attempt(ip):
         return _form(request, nxt, "Too many attempts. Try again in a few minutes.", 429)
     if not s.password or not check_password(password, s.password):
-        throttle.fail(ip)
         return _form(request, nxt, "Wrong password")
     throttle.reset(ip)
     r = RedirectResponse(nxt, status_code=303)

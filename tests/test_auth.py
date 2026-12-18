@@ -110,3 +110,34 @@ def test_healthz_reports_version(tmp_path):
     from app import __version__
     with client(tmp_path) as c:
         assert c.get("/healthz").json() == {"ok": True, "version": __version__}
+
+
+def test_throttle_attempt_atomic_under_concurrency():
+    from concurrent.futures import ThreadPoolExecutor
+    from app.auth import LoginThrottle
+    t = LoginThrottle()
+    with ThreadPoolExecutor(40) as ex:
+        allowed = list(ex.map(lambda _: t.attempt("1.2.3.4", 1000.0), range(40)))
+    assert allowed.count(True) == 5
+
+
+def test_throttle_success_does_not_consume_budget():
+    from app.auth import LoginThrottle
+    t = LoginThrottle()
+    for _ in range(10):
+        assert t.attempt("ip", 1000.0)
+        t.reset("ip")
+
+
+def test_throttle_prunes_idle_ips():
+    from app.auth import LoginThrottle
+    t = LoginThrottle()
+    t.attempt("a", 0.0)
+    t.attempt("b", 1000.0)
+    assert "a" not in t._fails
+
+
+def test_events_js_reloads_when_stream_closed():
+    from pathlib import Path
+    js = (Path(__file__).resolve().parent.parent / "app/static/events.js").read_text()
+    assert "es.onerror" in js and "EventSource.CLOSED" in js
