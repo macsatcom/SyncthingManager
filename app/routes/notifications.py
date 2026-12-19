@@ -11,11 +11,13 @@ from app.notify.channels import ChannelDef, make_channel, mask_url, signal_url, 
 
 from app.notify.types import DEFAULT_HOURLY_CAP, DEFAULT_RESOLVE_AFTER_S, TYPES
 from app.notify.runner import channel_keys
+from app.notify.engine import format_duration
 from app.routes.instances import templates
 
 router = APIRouter()
 templates.env.filters.setdefault(
     "timestamp", lambda t: time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(t)))
+templates.env.filters.setdefault("duration", format_duration)
 PAGE = 100
 DEFAULT_RETENTION_DAYS = 30
 FORM_TYPES = [t for t in TYPES.values() if t.key != "suppressed"]

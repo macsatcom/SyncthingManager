@@ -9,7 +9,7 @@ import apprise
 import httpx
 
 from app.notify.channels_def import ChannelDef  # noqa: F401
-from app.notify.engine import Notification
+from app.notify.engine import Notification, format_duration
 from app.notify.store import NotifyStore
 
 log = logging.getLogger(__name__)
@@ -98,7 +98,7 @@ class AppriseChannel:
         else:
             ntype = getattr(apprise.NotifyType, _TYPES.get(n.severity, "INFO"))
             title = f"{'⏰ ' if n.reminder else ''}[SM] {n.title}"
-        body = " · ".join(p for p in (n.instance_name, n.text) if p)
+        body = " · ".join(p for p in (n.instance_name, n.text, _lasted(n)) if p)
         if not await self._run(title, body, ntype):
             raise RuntimeError(f"Apprise delivery failed for {self.name}")
 
@@ -113,6 +113,10 @@ class AppriseChannel:
             return False, "Timed out"
         except Exception as e:
             return False, f"Error: {type(e).__name__}"
+
+
+def _lasted(n: Notification) -> str:
+    return f"lasted {format_duration(n.duration_s)}" if n.resolved and n.duration_s is not None else ""
 
 
 class SmsGatewayChannel:
@@ -143,7 +147,7 @@ class SmsGatewayChannel:
             title = f"✅ [SM] {n.title}"
         else:
             title = f"{'⏰ ' if n.reminder else ''}[SM] {n.title}"
-        body = " · ".join(p for p in (n.instance_name, n.text) if p)
+        body = " · ".join(p for p in (n.instance_name, n.text, _lasted(n)) if p)
         res = await self._send_all(f"{title}\n{body}")
         if not all(res):
             raise RuntimeError(f"SMS delivery failed for {self.name} ({res.count(False)}/{len(res)} recipients)")

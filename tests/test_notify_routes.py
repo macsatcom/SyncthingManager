@@ -196,3 +196,14 @@ def test_signal_recipient_validation(env):
     assert sig("group.ab+cd") == 422
     assert sig("group.ab/cd") == 422
     assert sig("+12") == 422
+
+
+def test_feed_shows_how_long_resolved_issue_lasted(env):
+    app, c = env
+    app.state.notify.add_notification(Notification(
+        5, "instance_unreachable", "error", 1, "Bongo", None, None, "k", "Resolved: Bongo: unreachable", "",
+        True, False, ["ui"], duration_s=8040))
+    add(app, 6, "old-resolved", resolved=True)
+    t = c.get("/notifications").text
+    assert "lasted 2h 14m" in t
+    assert t.count("lasted ") == 1

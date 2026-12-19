@@ -9,7 +9,7 @@
     <td>{{ types[n.type].label if n.type in types else n.type }}
       <span class="pill {{ 'bad' if n.severity == 'error' else 'warn' if n.severity == 'warning' else '' }}">{{ n.severity }}</span></td>
     <td><strong>{{ n.title }}</strong>
-      {% if n.resolved %}<span class="pill ok">resolved</span>{% endif %}
+      {% if n.resolved %}<span class="pill ok">resolved</span>{% if n.duration_s is not none %} <span class="small muted">lasted {{ n.duration_s|duration }}</span>{% endif %}{% endif %}
       {% if n.reminder %}<span class="pill">reminder</span>{% endif %}
       <div class="small muted">{{ n.text }}</div></td>
     <td class="small">{% for ch in n.channels %}{{ (ch if ch == "ui" else chan_names.get(ch, "deleted channel")) }}{{ ", " if not loop.last }}{% endfor %}</td>

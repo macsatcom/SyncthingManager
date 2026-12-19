@@ -295,3 +295,12 @@ def test_unsent_issue_clear_still_dropped():
     _, st, log = run(0, {1: failing()}, {}, s)
     notes, st, _ = run(30, {1: online()}, st, s, log)
     assert notes == [] and st == {}
+
+
+def test_resolved_carries_issue_duration():
+    notes, st, log = run(0, {1: failing()}, {})
+    assert notes[0].duration_s is None
+    notes, st, log = run(7200, {1: online()}, st, None, log)
+    assert notes == []
+    notes, st, log = run(7500, {1: online()}, st, None, log)
+    assert notes[0].resolved and notes[0].duration_s == 7200

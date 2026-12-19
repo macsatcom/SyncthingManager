@@ -57,6 +57,17 @@ class Notification:
     resolved: bool
     reminder: bool
     channels: list[str]
+    duration_s: float | None = None
+
+
+def format_duration(s: float) -> str:
+    m = int(s // 60)
+    if m < 1:
+        return "<1m"
+    d, h, m = m // 1440, m % 1440 // 60, m % 60
+    if d:
+        return f"{d}d {h}h"
+    return f"{h}h {m}m" if h else f"{m}m"
 
 
 def _join(*parts) -> str:
@@ -165,11 +176,11 @@ def evaluate(
     notes: list[Notification] = []
     suppressed: dict[str, list[NIssue]] = {}
 
-    def note(iss_or_snap, typ, title, text, resolved, reminder, channels, sev=None):
+    def note(iss_or_snap, typ, title, text, resolved, reminder, channels, sev=None, duration_s=None):
         d = iss_or_snap if isinstance(iss_or_snap, dict) else asdict(iss_or_snap)
         notes.append(Notification(
             now, typ, sev or d["severity"], d["instance_id"], d["instance_name"], d["folder_id"],
-            d["folder_label"], d["key"], title, text, resolved, reminder, list(channels)))
+            d["folder_label"], d["key"], title, text, resolved, reminder, list(channels), duration_s))
 
     def cap_left(typ):
         cap = settings.hourly_cap.get(typ, DEFAULT_HOURLY_CAP)
@@ -221,7 +232,8 @@ def evaluate(
         hold = settings.resolve_after_s.get(st.type, DEFAULT_RESOLVE_AFTER_S)
         if now - st.cleared_at >= hold:
             snap = st.snapshot
-            note(snap, st.type, f"Resolved: {snap['title']}", snap["text"], True, False, st.sent_channels)
+            note(snap, st.type, f"Resolved: {snap['title']}", snap["text"], True, False, st.sent_channels,
+                 duration_s=st.cleared_at - st.first_seen)
         else:
             new[key] = st
 

@@ -107,7 +107,7 @@ def test_old_settings_get_resolve_default(tmp_path):
     assert s.load_settings().resolve_after_s["folder_error"] == 300
 
 
-async def test_runner_dispatches_to_enabled_apprise_channels(tmp_path):
+async def test_runner_dispatches_to_enabled_apprise_channels(tmp_path, monkeypatch):
     from tests.test_notify_runtime import failing, make
     app, ns, r = make(tmp_path)
     on = ns.add_channel(ChannelDef(None, "On", "apprise", "x://on"))
@@ -116,7 +116,7 @@ async def test_runner_dispatches_to_enabled_apprise_channels(tmp_path):
     st.enabled["folder_failed_items"] = {"ui", f"ch:{on.id}", f"ch:{off.id}", "ch:999"}
     ns.save_settings(st)
     sent = []
-    FakeApprise.notify = lambda self, **kw: sent.append((self.url, kw["title"])) or True
+    monkeypatch.setattr(FakeApprise, "notify", lambda self, **kw: sent.append((self.url, kw["title"])) or True)
     app.state.listeners[1].state = type(failing())(first_sync_done=True, online=True, config={"folders": []})
     await r.tick()
     app.state.listeners[1].state = failing()
@@ -167,3 +167,18 @@ async def test_dispatch_concurrent_and_isolated():
     assert time.monotonic() - t < 1
     assert len(fast.got) == 5 and len(ui.rows) == 5
     assert all(r.channels == ["slow", "fast", "ui"] for r in ui.rows)
+
+
+async def test_resolved_message_includes_duration():
+    FakeApprise.calls.clear()
+    ch = AppriseChannel("x", "tgram://a/b")
+    m = n(resolved=True)
+    m.duration_s = 3 * 86400 + 5 * 3600
+    await ch.send(m)
+    assert FakeApprise.calls[-1]["body"] == "Bongo · no space · lasted 3d 5h"
+
+
+def test_format_duration():
+    from app.notify.engine import format_duration
+    assert [format_duration(s) for s in (0, 45, 60, 8040, 90000, 3 * 86400 + 5 * 3600 + 59)] == \
+        ["<1m", "<1m", "1m", "2h 14m", "1d 1h", "3d 5h"]

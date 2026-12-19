@@ -38,7 +38,11 @@ def _v3(c: sqlite3.Connection) -> None:
         hash_perf REAL, platform TEXT, time REAL)""")
 
 
-MIGRATIONS: list[Callable[[sqlite3.Connection], None]] = [_v1, _v2, _v3]
+def _v4(c: sqlite3.Connection) -> None:
+    c.execute("ALTER TABLE notifications ADD COLUMN duration_s REAL")
+
+
+MIGRATIONS: list[Callable[[sqlite3.Connection], None]] = [_v1, _v2, _v3, _v4]
 
 
 def migrate(path: str) -> int:
