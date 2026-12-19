@@ -211,3 +211,10 @@ body:has(.login){align-items:center;justify-content:center;padding:var(--space-4
 td.actions,td.row{display:table-cell;text-align:right;white-space:nowrap}
 td.actions>*,td.row>*{display:inline-flex;vertical-align:middle;margin-left:var(--space-2)}
 td.row{text-align:left}td.row>*:first-child{margin-left:0}
+.brand-logo{width:32px;height:32px;object-fit:contain;flex-shrink:0}
+.login .brand-logo{width:88px;height:88px}
+.login .brand.dark-only>span{color:var(--text-primary);font-weight:600}
+.login .brand.dark-only{flex-direction:column;gap:var(--space-2)}
+.login-logo{display:block;width:220px;max-width:100%;margin:0 auto var(--space-2);border-radius:var(--radius-md)}
+.dark-only{display:none !important}
+@media (prefers-color-scheme:dark){.light-only{display:none !important}.login .dark-only{display:flex !important}}

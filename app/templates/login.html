@@ -4,12 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Sign in – SyncthingManager</title>
+  <link rel="icon" href="/static/img/favicon.ico" sizes="any">
+  <link rel="apple-touch-icon" href="/static/img/apple-touch-icon.png">
   <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
-  {% from "_icons.html" import icon %}
   <form class="login card" method="post" action="/login">
-    <div class="brand"><span class="brand-mark">{{ icon("sync") }}</span>Syncthing<span>Manager</span></div>
+    <img class="login-logo light-only" src="/static/img/logo-full.jpg" alt="Syncthing Manager">
+    <div class="brand dark-only"><img class="brand-logo" src="/static/img/logo.png" alt="" width="88" height="88"><span>Syncthing <span>Manager</span></span></div>
     <h1>Welcome back</h1>
     <p class="sub">Sign in to manage your Syncthing instances</p>
     {% if error %}<p class="err" role="alert">{{ error }}</p>{% endif %}

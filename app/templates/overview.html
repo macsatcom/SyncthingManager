@@ -15,7 +15,8 @@
     style: [
       {selector:'node',style:{label:'data(name)','background-color':v('--accent'),'border-width':3,'border-color':v('--bg-1'),width:26,height:26,color:v('--text-secondary'),'font-size':11,'font-family':v('--font-sans'),'text-valign':'bottom','text-margin-y':6,'text-background-color':v('--bg-1'),'text-background-opacity':0.9,'text-background-padding':3,'text-background-shape':'roundrectangle'}},
       {selector:'node[!managed]',style:{'background-color':v('--bg-3'),'border-width':1.5,'border-style':'dashed','border-color':v('--border-strong')}},
-      {selector:'node[?managed][!online]',style:{'background-color':v('--danger')}},
+      {selector:'node[?managed]',style:{'background-image':'/static/img/syncthing.png','background-fit':'cover','background-opacity':0,width:34,height:34,'border-width':0}},
+      {selector:'node[?managed][!online]',style:{'border-width':3,'border-color':v('--danger'),'background-image-opacity':0.45}},
       {selector:'edge',style:{width:1.5,'curve-style':'bezier','line-style':'dashed','line-color':v('--border-strong')}},
       {selector:'edge[?connected]',style:{width:2,'line-style':'solid','line-color':v('--success')}}]});
   async function load(){

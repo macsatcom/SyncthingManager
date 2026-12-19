@@ -4,13 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}SyncthingManager{% endblock %}</title>
+  <link rel="icon" href="/static/img/favicon.ico" sizes="any">
+  <link rel="apple-touch-icon" href="/static/img/apple-touch-icon.png">
   <link rel="stylesheet" href="/static/app.css">
   <script src="/static/htmx.min.js"></script>
 </head>
 <body>
   {% from "_icons.html" import icon %}
   <nav class="side">
-    <div class="brand"><span class="brand-mark">{{ icon("sync") }}</span>Syncthing<span>Manager</span></div>
+    <div class="brand"><img class="brand-logo" src="/static/img/logo.png" alt="" width="28" height="28">Syncthing<span>Manager</span></div>
     <div class="nav-label">Monitor</div>
     <a href="/" class="{{ 'on' if active == 'overview' }}">{{ icon("overview") }}Overview</a>
     <a href="/instances" class="{{ 'on' if active == 'instances' }}">{{ icon("instances") }}Instances</a>
