@@ -1,0 +1,87 @@
+name: Release
+
+# Push a tag like v1.2.0 to publish a release. The tag must match app/__init__.py and pyproject.toml,
+# and CHANGELOG.md must have a "## 1.2.0" section (used as the release notes).
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write
+  packages: write
+
+env:
+  IMAGE: ghcr.io/${{ github.repository_owner }}/syncthingmanager
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check version and extract release notes
+        id: meta
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          app=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' app/__init__.py)
+          py=$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml)
+          if [ "$v" != "$app" ] || [ "$v" != "$py" ]; then
+            echo "::error::Tag $v does not match app/__init__.py ($app) / pyproject.toml ($py)"; exit 1
+          fi
+          awk -v v="$v" '$0 ~ "^## "v"( |$)" {on=1; next} /^## / {on=0} on' CHANGELOG.md > notes.md
+          if [ ! -s notes.md ]; then echo "::error::No '## $v' section in CHANGELOG.md"; exit 1; fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "minor=${v%.*}" >> "$GITHUB_OUTPUT"
+
+      - name: Run tests
+        run: |
+          docker build --build-arg INSTALL_DEV=1 -t sm-test .
+          docker run --rm -v "$PWD/tests:/src/tests:ro" sm-test pytest -q
+
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:${{ steps.meta.outputs.version }}
+            ${{ env.IMAGE }}:${{ steps.meta.outputs.minor }}
+            ${{ env.IMAGE }}:latest
+          labels: |
+            org.opencontainers.image.version=${{ steps.meta.outputs.version }}
+            org.opencontainers.image.revision=${{ github.sha }}
+
+      - name: Build release assets
+        run: |
+          v=${{ steps.meta.outputs.version }}
+          mkdir -p dist
+          for arch in amd64 arm64; do
+            docker pull --platform "linux/$arch" "$IMAGE:$v"
+            docker save "$IMAGE:$v" | gzip -9 > "dist/syncthingmanager-$v-image-$arch.tar.gz"
+            docker rmi "$IMAGE:$v"
+          done
+          b="syncthingmanager-$v"
+          mkdir -p "$b"
+          sed "s|ghcr.io/macsatcom/syncthingmanager:latest|$IMAGE:$v|" docker-compose.yml > "$b/docker-compose.yml"
+          cp .env.example README.md CHANGELOG.md LICENSE "$b/"
+          tar czf "dist/$b.tar.gz" "$b"
+          (cd "$b" && zip -q -r "../dist/$b.zip" .)
+          (cd dist && sha256sum * > SHA256SUMS)
+          ls -la dist
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --title "Syncthing Manager ${{ steps.meta.outputs.version }}" \
+            --notes-file notes.md

@@ -1,12 +1,14 @@
 # Changelog
 
-## Unreleased
+## 1.1.0 – 2026-12-19
 
 - Redesigned UI: new look in light and dark mode, sidebar with icons, app logo and favicon, Syncthing logo in the mesh graph.
 - Resolved notifications show how long the problem lasted (feed and channel messages).
 - `docker-compose.yml` now pulls the published image `ghcr.io/macsatcom/syncthingmanager`; build from source with
   `-f docker-compose.build.yml`.
 - README rewritten with screenshots.
+- Licensed under AGPL-3.0.
+- Published as a container image (linux/amd64 and linux/arm64) with GitHub releases.
 
 ## 1.0.0 – 2026-12-18
 

@@ -80,6 +80,12 @@ docker compose up -d
 
 Open `http://<host>:8400`, sign in, and add your first instance under **Instances → Add instance**.
 
+Alternatively, download `syncthingmanager-<version>.tar.gz` (or `.zip`) from the
+[latest release](https://github.com/macsatcom/SyncthingManager/releases/latest). It contains a `docker-compose.yml`
+pinned to that version, `.env.example` and this README: unpack it, `cp .env.example .env`, set `SM_PASSWORD` and run
+`docker compose up -d`. For machines without access to ghcr.io, each release also has the image as a file
+(`syncthingmanager-<version>-image-amd64.tar.gz` / `-arm64`); load it with `docker load -i <file>`.
+
 To upgrade: `docker compose pull && docker compose up -d`. The database schema upgrades itself on start.
 Pin a version (e.g. `:1.0.0`) instead of `:latest` if you prefer to upgrade deliberately.
 
@@ -253,6 +259,16 @@ To run your own build in production instead of the published image:
 docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 ```
 
+### Releasing
+
+1. Bump the version in `app/__init__.py` and `pyproject.toml`, and add a `## <version> – <date>` section to
+   `CHANGELOG.md` (it becomes the release notes).
+2. Commit, then tag and push: `git tag v1.2.0 && git push origin main v1.2.0`.
+
+The [release workflow](.github/workflows/release.yml) checks the versions match, runs the tests, pushes the image to
+`ghcr.io/macsatcom/syncthingmanager` (tags `1.2.0`, `1.2` and `latest`, for linux/amd64 and linux/arm64) and creates a
+GitHub release with the compose bundle, the image files and `SHA256SUMS` as assets.
+
 ### Trying it against real Syncthing
 
 [`docker-compose.test.yml`](docker-compose.test.yml) starts two throwaway Syncthing v2 instances:
@@ -269,3 +285,8 @@ Register them in the UI:
 | B | `http://localhost:28384` | `key-b` | `tcp://st-b:22000` | `/var/syncthing/other` |
 
 Then try the new-share wizard. Tear down with `docker compose -f docker-compose.test.yml down -v`.
+
+## License
+
+[GNU Affero General Public License v3.0](LICENSE). You may use, modify and share this software; if you run a modified
+version that others use over a network, you must offer them its source code.
