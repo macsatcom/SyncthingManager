@@ -92,7 +92,9 @@ main>p,main>section>p{margin-bottom:var(--space-3)}
 .empty{padding:var(--space-6);text-align:center;color:var(--text-tertiary);background:var(--bg-1);border:1px dashed var(--border);border-radius:var(--radius-lg)}
 
 /* Tables */
-table{width:100%;border-collapse:separate;border-spacing:0;background:var(--bg-1);border:1px solid var(--border-subtle);border-radius:var(--radius-lg);overflow:hidden;box-shadow:var(--shadow-sm)}
+table{width:100%;border-collapse:separate;border-spacing:0;background:var(--bg-1);border:1px solid var(--border-subtle);border-radius:var(--radius-lg);box-shadow:var(--shadow-sm)}
+thead tr:first-child th:first-child{border-top-left-radius:var(--radius-lg)}thead tr:first-child th:last-child{border-top-right-radius:var(--radius-lg)}
+td{overflow-wrap:anywhere}
 th,td{text-align:left;padding:var(--space-3) var(--space-4);border-bottom:1px solid var(--border-subtle);vertical-align:middle;font-size:var(--text-sm)}
 thead th{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--text-tertiary);background:var(--bg-2)}
 tbody tr{transition:background var(--dur-fast) var(--ease)}
@@ -202,7 +204,8 @@ body:has(.login){align-items:center;justify-content:center;padding:var(--space-4
   .side .logout,.side .version{margin-top:0;border-top:0;padding-top:0}
   .nav-label{display:none}
   main{padding:var(--space-4)}
-  table{display:block;overflow-x:auto}
+  main{overflow-x:auto}
+  td{overflow-wrap:normal}
 }
 .page-sub{font-size:var(--text-sm);color:var(--text-secondary);margin-top:var(--space-1)}
 td.actions,td.row{display:table-cell;text-align:right;white-space:nowrap}
