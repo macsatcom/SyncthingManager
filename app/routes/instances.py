@@ -149,4 +149,5 @@ async def edit(request: Request, iid: int, f: dict = Depends(_form), next: str =
 async def delete(request: Request, iid: int):
     await stop_listener(request.app, iid)
     request.app.state.store.delete(iid)
+    request.app.state.stats.delete_instance(iid)
     return RedirectResponse("/instances", status_code=303)

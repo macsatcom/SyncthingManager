@@ -30,7 +30,15 @@ def _v2(c: sqlite3.Connection) -> None:
     c.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value BLOB NOT NULL)")
 
 
-MIGRATIONS: list[Callable[[sqlite3.Connection], None]] = [_v1, _v2]
+def _v3(c: sqlite3.Connection) -> None:
+    c.execute("""CREATE TABLE stats_samples (instance_id INTEGER NOT NULL, time REAL NOT NULL, rss_mib REAL,
+        in_bytes INTEGER, out_bytes INTEGER, global_bytes INTEGER, need_bytes INTEGER,
+        PRIMARY KEY (instance_id, time))""")
+    c.execute("""CREATE TABLE stats_info (instance_id INTEGER PRIMARY KEY, num_cpu INTEGER, memory_mib INTEGER,
+        hash_perf REAL, platform TEXT, time REAL)""")
+
+
+MIGRATIONS: list[Callable[[sqlite3.Connection], None]] = [_v1, _v2, _v3]
 
 
 def migrate(path: str) -> int:

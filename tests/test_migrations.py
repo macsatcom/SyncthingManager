@@ -36,8 +36,8 @@ def _tables(p):
 
 def test_fresh_db_reaches_latest(tmp_path):
     p = str(tmp_path / "m.db")
-    assert migrate(p) == len(MIGRATIONS) == 2
-    assert {"instances", "notify_kv", "notifications", "notify_channels", "meta"} <= _tables(p)
+    assert migrate(p) == len(MIGRATIONS) == 3
+    assert {"instances", "notify_kv", "notifications", "notify_channels", "meta", "stats_samples", "stats_info"} <= _tables(p)
 
 
 def test_poc_db_upgraded_without_data_loss(tmp_path):
@@ -50,17 +50,17 @@ def test_poc_db_upgraded_without_data_loss(tmp_path):
         c.execute("INSERT INTO notifications (time, type, severity, instance_id, instance_name, key, title, text,"
                   " resolved, reminder, channels) VALUES (1, 't', 'warn', 1, 'a', 'k', 'T', 'x', 0, 0, '[]')")
     c.close()
-    assert migrate(p) == 2
+    assert migrate(p) == 3
     c = sqlite3.connect(p)
     assert c.execute("SELECT name FROM instances").fetchall() == [("a",)]
     assert c.execute("SELECT count(*) FROM notifications").fetchone() == (1,)
-    assert c.execute("PRAGMA user_version").fetchone() == (2,)
+    assert c.execute("PRAGMA user_version").fetchone() == (3,)
     c.close()
 
 
 def test_migrate_idempotent(tmp_path):
     p = str(tmp_path / "m.db")
-    assert migrate(p) == migrate(p) == 2
+    assert migrate(p) == migrate(p) == 3
 
 
 def test_secret_persistent(tmp_path):

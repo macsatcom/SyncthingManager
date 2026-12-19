@@ -24,6 +24,8 @@ from app.settings import Settings
 from app.notify.channels import Dispatcher, UIChannel
 from app.notify.runner import NotifyRunner
 from app.notify.store import NotifyStore
+from app.stats.sampler import StatsSampler
+from app.stats.store import StatsStore
 
 
 PUBLIC_PATHS = {"/login", "/healthz"}
@@ -40,9 +42,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await start_listener(app, i)
         runner = NotifyRunner(app, app.state.notify, Dispatcher({"ui": UIChannel(app.state.notify)}))
         await runner.start()
+        sampler = StatsSampler(app, app.state.stats)
+        await sampler.start()
         try:
             yield
         finally:
+            await sampler.stop()
             await runner.stop()
             for iid in list(app.state.listeners):
                 await stop_listener(app, iid)
@@ -52,6 +57,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.store = store
     app.state.bus = EventBus()
     app.state.notify = NotifyStore(settings.db_path)
+    app.state.stats = StatsStore(settings.db_path)
     app.state.listeners = {}
     app.state.wizard_plans = {}
 
