@@ -62,12 +62,15 @@ jobs:
 
       - name: Build release assets
         run: |
+          set -euo pipefail
           v=${{ steps.meta.outputs.version }}
           mkdir -p dist
           for arch in amd64 arm64; do
+            f="dist/syncthingmanager-$v-image-$arch.tar.gz"
             docker pull --platform "linux/$arch" "$IMAGE:$v"
-            docker save "$IMAGE:$v" | gzip -9 > "dist/syncthingmanager-$v-image-$arch.tar.gz"
+            docker save --platform "linux/$arch" "$IMAGE:$v" | gzip -9 > "$f"
             docker rmi "$IMAGE:$v"
+            if [ "$(stat -c %s "$f")" -lt 10000000 ]; then echo "::error::$f is suspiciously small"; exit 1; fi
           done
           b="syncthingmanager-$v"
           mkdir -p "$b"
