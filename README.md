@@ -26,7 +26,7 @@
 - **New share wizard** – share a folder between two or more devices in one step; paths are suggested per machine.
 - **Errors** – one list of everything that needs attention: unreachable instances, folder errors, failing items,
   discovery/listener problems, missing GUI passwords.
-- **Notifications** – a built-in feed plus Telegram, Signal, SMS or any [Apprise](https://github.com/caronc/apprise/wiki)
+- **Notifications** – a built-in feed plus Telegram, Signal, SMS, MQTT or any [Apprise](https://github.com/caronc/apprise/wiki)
   target, with per-type delays, reminders, hourly caps and "resolved" messages that say how long the problem lasted.
 - Light and dark theme (follows your system), works on small screens.
 
@@ -172,6 +172,19 @@ contain `+` or `/` can't be used through Apprise.
 the gateway URL (use its restricted port, e.g. `http://host:8007`), an API key from the gateway's `API_KEYS`, and
 recipients in international format (`+4512345678`), one per line. **Test** shows modem registration and signal
 strength, then sends a test SMS to every recipient. Messages over 160 characters are split into several SMS.
+
+**MQTT** – add an *MQTT* channel with the broker host and port (1883, or usually 8883 with *Use TLS*), an optional
+username and password, a topic (default `syncthingmanager/notifications`) and QoS 0 or 1. Each notification is published
+to that topic as JSON, without the retain flag:
+
+```json
+{"time": "2026-12-19T21:30:00+01:00", "type": "instance_unreachable", "severity": "error", "instance": "Office NAS",
+ "folder": null, "title": "Office NAS: unreachable", "text": "connection refused", "resolved": false,
+ "reminder": false, "duration_s": null}
+```
+
+`resolved` messages carry `duration_s`, how many seconds the problem lasted. **Test** connects and publishes a message
+with `"type": "test"`.
 
 **Anything else** – add a *Custom* channel with any [Apprise URL](https://github.com/caronc/apprise/wiki).
 

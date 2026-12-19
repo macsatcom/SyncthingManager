@@ -7,7 +7,8 @@ import apprise
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from app.notify.channels import ChannelDef, make_channel, mask_url, signal_url, sms_parse, sms_url, telegram_url
+from app.notify.channels import (ChannelDef, make_channel, mask_url, mqtt_parse, mqtt_url, signal_url, sms_parse,
+                                 sms_url, telegram_url)
 
 from app.notify.types import DEFAULT_HOURLY_CAP, DEFAULT_RESOLVE_AFTER_S, TYPES
 from app.notify.runner import channel_keys
@@ -111,8 +112,9 @@ async def settings_save(request: Request):
 TG_TOKEN = re.compile(r"^\d+:[A-Za-z0-9_-]+$")
 PHONE = re.compile(r"^\+\d{6,15}$")
 TG_CHAT = re.compile(r"^(-?\d+|@\w+)(:\d+)?$")
+MQTT_HOST = re.compile(r"^[A-Za-z0-9.-]+$")
 SIGNAL_GROUP = re.compile(r"^(group\.)?[a-z0-9_=-]+$", re.I)
-KINDS = {"telegram": "Telegram", "signal": "Signal", "sms_gateway": "SMS gateway", "apprise": "Custom (Apprise URL)"}
+KINDS = {"telegram": "Telegram", "signal": "Signal", "sms_gateway": "SMS gateway", "mqtt": "MQTT", "apprise": "Custom (Apprise URL)"}
 
 
 @router.get("/notifications/channels", response_class=HTMLResponse)
@@ -135,13 +137,18 @@ def _prefill(ch: ChannelDef | None) -> dict:
                 "from_no": parts[0] if parts else "", "to": "\n".join(parts[1:])}
     if ch.kind == "sms_gateway":
         return sms_parse(ch.url)
+    if ch.kind == "mqtt":
+        return mqtt_parse(ch.url)
     return {}
+
+
+FIELDS = ("chat_id", "api", "from_no", "to", "host", "port", "tls", "user", "topic", "qos")
 
 
 def _build(kind: str, form, old: ChannelDef | None) -> tuple[str | None, list[str], dict]:
     errors: list[str] = []
     g = lambda k: str(form.get(k) or "").strip()  # noqa: E731
-    vals = {k: g(k) for k in ("chat_id", "api", "from_no", "to")}
+    vals = {k: g(k) for k in FIELDS}
     url = None
     if kind == "telegram":
         token = g("token")
@@ -188,6 +195,25 @@ def _build(kind: str, form, old: ChannelDef | None) -> tuple[str | None, list[st
             errors.append("Recipients need one or more numbers like +4512345678, one per line.")
         if not errors:
             url = sms_url(f"{api.scheme}://{api.netloc}", key, to)
+    elif kind == "mqtt":
+        if not MQTT_HOST.match(vals["host"]):
+            errors.append("Broker host is required (name or IP address).")
+        port = int(vals["port"]) if vals["port"].isdigit() else 0
+        if not 0 < port < 65536:
+            errors.append("Port must be a number between 1 and 65535.")
+        topic = vals["topic"]
+        if not topic or any(ch in topic for ch in "+#\0"):
+            errors.append("Topic is required and can't contain the wildcards + or #.")
+        if vals["qos"] not in ("0", "1"):
+            errors.append("QoS must be 0 or 1.")
+        password = str(form.get("password") or "")
+        if not password and old and old.kind == "mqtt":
+            ou = urlsplit(old.url)
+            if unquote(ou.username or "") == vals["user"]:
+                password = unquote(ou.password or "")
+        if not errors:
+            url = mqtt_url(vals["host"], port, bool(vals["tls"]), vals["user"], password if vals["user"] else "",
+                           topic, int(vals["qos"]))
     else:
         url = g("url") or (old.url if old else "")
         if not url or not apprise.Apprise().add(url):
@@ -198,9 +224,12 @@ def _build(kind: str, form, old: ChannelDef | None) -> tuple[str | None, list[st
 
 def _form_page(request, kind, ch, errors, form, status=200):
     pre = _prefill(ch)
-    for k in ("chat_id", "api", "from_no", "to"):
-        if form is not None and k in form:
-            pre[k] = str(form.get(k) or "")
+    if form is not None:
+        for k in FIELDS:
+            if k == "tls":
+                pre[k] = bool(form.get(k))
+            elif k in form:
+                pre[k] = str(form.get(k) or "")
     name = str(form.get("name") or "") if form is not None else (ch.name if ch else "")
     return templates.TemplateResponse(request, "notification_channel_form.html", {
         "active": "notifications", "kind": kind, "kind_label": KINDS[kind], "ch": ch, "name": name,

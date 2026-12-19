@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- New MQTT notification channel: publishes each notification as JSON to a topic (optional TLS, username/password, QoS 0/1).
+
 ## 1.1.0 – 2026-12-19
 
 - Redesigned UI: new look in light and dark mode, sidebar with icons, app logo and favicon, Syncthing logo in the mesh graph.

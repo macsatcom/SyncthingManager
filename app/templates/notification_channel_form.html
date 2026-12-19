@@ -16,6 +16,16 @@
   <p><label>Gateway URL <input name="api" value="{{ pre.api or 'http://127.0.0.1:8007' }}" required></label></p>
   <p><label>API key <input type="password" name="key" autocomplete="off" {{ '' if ch else 'required' }} placeholder="{{ 'unchanged — leave blank to keep' if ch else 'key from gateway API_KEYS' }}"></label></p>
   <p><label>Recipients (one per line) <textarea name="to" rows="3" required placeholder="+4512345678">{{ pre.to }}</textarea></label></p>
+  {% elif kind == "mqtt" %}
+  <p><label>Broker host <input name="host" value="{{ pre.host }}" required placeholder="broker.lan or 192.168.1.10"></label></p>
+  <p><label>Port <input name="port" type="number" min="1" max="65535" value="{{ pre.port or '1883' }}" required>
+    <small class="muted">1883 for plain MQTT, usually 8883 with TLS.</small></label></p>
+  <p><label class="check"><input type="checkbox" name="tls" {{ 'checked' if pre.tls }}> Use TLS</label></p>
+  <p><label>Username <input name="user" value="{{ pre.user }}" autocomplete="off" placeholder="optional"></label></p>
+  <p><label>Password <input type="password" name="password" autocomplete="off" placeholder="{{ 'unchanged — leave blank to keep' if ch else 'optional' }}"></label></p>
+  <p><label>Topic <input name="topic" value="{{ pre.topic or 'syncthingmanager/notifications' }}" required>
+    <small class="muted">Each notification is published here as JSON.</small></label></p>
+  <p><label>QoS <select name="qos">{% for q in ("0", "1") %}<option value="{{ q }}" {{ 'selected' if (pre.qos or '1') == q }}>{{ q }}{{ ' – at most once' if q == '0' else ' – at least once' }}</option>{% endfor %}</select></label></p>
   {% else %}
   <p><label>Apprise URL <input name="url" autocomplete="off" {{ '' if ch else 'required' }} placeholder="{{ 'unchanged — leave blank to keep' if ch else 'e.g. ntfy://topic' }}"></label></p>
   {% endif %}

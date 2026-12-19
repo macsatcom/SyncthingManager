@@ -1,12 +1,17 @@
 import asyncio
+import json
 import logging
 import re
+import threading
+import uuid
+from datetime import datetime
 from dataclasses import replace
 from typing import Protocol
-from urllib.parse import quote, unquote, urlsplit
+from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 import apprise
 import httpx
+import paho.mqtt.client as mqtt
 
 from app.notify.channels_def import ChannelDef  # noqa: F401
 from app.notify.engine import Notification, format_duration
@@ -56,12 +61,29 @@ def sms_parse(url: str) -> dict:
     return {"api": f"{'https' if u.scheme == 'smsgws' else 'http'}://{host}", "to": "\n".join(to)}
 
 
+def mqtt_url(host: str, port: int, tls: bool, user: str, password: str, topic: str, qos: int) -> str:
+    auth = ""
+    if user:
+        auth = quote(user, safe="") + (f":{quote(password, safe='')}" if password else "") + "@"
+    return f"{'mqtts' if tls else 'mqtt'}://{auth}{host}:{port}/{topic}?qos={qos}"
+
+
+def mqtt_parse(url: str) -> dict:
+    u = urlsplit(url)
+    return {"host": u.hostname or "", "port": str(u.port or ""), "tls": u.scheme == "mqtts",
+            "user": unquote(u.username or ""), "topic": unquote(u.path.lstrip("/")),
+            "qos": parse_qs(u.query).get("qos", ["0"])[0]}
+
+
 def mask_url(url: str) -> str:
     """Keep scheme and a short hint; hide token/number/credential parts."""
     m = re.match(r"^([A-Za-z][A-Za-z0-9+.-]*)://(.*)$", url)
     if not m:
         return "***"
     scheme, rest = m.groups()
+    if scheme in ("mqtt", "mqtts"):
+        u = urlsplit(url)
+        return f"{scheme}://{u.hostname}:{u.port}{u.path}"
     if scheme in ("signal", "signals", "smsgw", "smsgws"):
         host, _, tail = rest.partition("/")
         host = host.rsplit("@", 1)[-1]
@@ -174,7 +196,83 @@ class SmsGatewayChannel:
             return False, f"Error: {type(e).__name__}"
 
 
+def mqtt_payload(n: Notification) -> dict:
+    return {"time": datetime.fromtimestamp(n.time).astimezone().isoformat(), "type": n.type,
+            "severity": n.severity, "instance": n.instance_name or None, "folder": n.folder_label or n.folder_id,
+            "title": n.title, "text": n.text, "resolved": n.resolved, "reminder": n.reminder,
+            "duration_s": n.duration_s}
+
+
+class MqttRefused(RuntimeError):
+    pass
+
+
+class MqttChannel:
+    def __init__(self, name: str, url: str, timeout: float = 10):
+        self.name, self.timeout = name, timeout
+        u = urlsplit(url)
+        self.host, self.port, self.tls = u.hostname, u.port or (8883 if u.scheme == "mqtts" else 1883), u.scheme == "mqtts"
+        self.user, self.password = unquote(u.username or ""), unquote(u.password or "")
+        self.topic = unquote(u.path.lstrip("/"))
+        self.qos = int(parse_qs(u.query).get("qos", ["0"])[0])
+
+    def _publish_sync(self, payload: str) -> None:
+        c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"syncthingmanager-{uuid.uuid4().hex[:8]}")
+        if self.user:
+            c.username_pw_set(self.user, self.password or None)
+        if self.tls:
+            c.tls_set()
+        connected, result = threading.Event(), {}
+
+        def on_connect(client, userdata, flags, reason_code, properties):
+            result["rc"] = reason_code
+            connected.set()
+
+        c.on_connect = on_connect
+        c.connect(self.host, self.port, keepalive=30)
+        c.loop_start()
+        try:
+            if not connected.wait(self.timeout):
+                raise TimeoutError("no answer from broker")
+            if result["rc"].is_failure:
+                raise MqttRefused(str(result["rc"]))
+            info = c.publish(self.topic, payload, qos=self.qos, retain=False)
+            info.wait_for_publish(timeout=self.timeout)
+            if not info.is_published():
+                raise RuntimeError("Message was not published")
+        finally:
+            c.disconnect()
+            c.loop_stop()
+
+    async def _publish(self, payload: dict) -> None:
+        await asyncio.wait_for(asyncio.to_thread(self._publish_sync, json.dumps(payload)), self.timeout + 5)
+
+    async def send(self, n: Notification) -> None:
+        try:
+            await self._publish(mqtt_payload(n))
+        except MqttRefused as e:
+            raise RuntimeError(f"MQTT broker refused {self.name}: {e}") from None
+        except Exception as e:
+            raise RuntimeError(f"MQTT delivery failed for {self.name} ({type(e).__name__})") from None
+
+    async def test(self) -> tuple[bool, str]:
+        payload = {"time": datetime.now().astimezone().isoformat(), "type": "test", "severity": "info",
+                   "instance": None, "folder": None, "title": "Test from SyncthingManager", "text": "",
+                   "resolved": False, "reminder": False, "duration_s": None}
+        try:
+            await self._publish(payload)
+            return True, f"Published to {self.topic}"
+        except MqttRefused as e:
+            return False, f"Broker refused connection: {e}"
+        except (OSError, TimeoutError, asyncio.TimeoutError) as e:
+            return False, f"Broker unreachable ({type(e).__name__})"
+        except Exception as e:
+            return False, f"Error: {type(e).__name__}"
+
+
 def make_channel(c: ChannelDef):
+    if c.kind == "mqtt":
+        return MqttChannel(c.name, c.url)
     if c.kind == "sms_gateway":
         return SmsGatewayChannel(c.name, c.url)
     return AppriseChannel(c.name, c.url)
