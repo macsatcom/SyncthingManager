@@ -1,4 +1,6 @@
 FROM python:3.12-slim
+LABEL org.opencontainers.image.source="https://github.com/macsatcom/SyncthingManager" \
+      org.opencontainers.image.description="Central web UI for managing multiple Syncthing v2 instances"
 RUN apt-get update && apt-get install -y --no-install-recommends tzdata && rm -rf /var/lib/apt/lists/*
 ARG INSTALL_DEV=0
 WORKDIR /src

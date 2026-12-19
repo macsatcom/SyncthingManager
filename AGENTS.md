@@ -1,6 +1,6 @@
 # AGENTS.md
 - Everything runs in Docker (no host Python). Dev = `docker compose -f docker-compose.yml -f docker-compose.dev.yml` (alias `$D`). Tests: `$D run --rm app pytest` (pytest-asyncio auto mode, respx for HTTP mocks).
-- Prod: `docker compose up -d --build` with `.env` (`SM_PASSWORD` required, see `.env.example`); no source mount, uid 1000, deps pinned in `requirements.lock`. App on port 8400 (`SM_PORT`), DB `SM_DB_PATH` (`/data/manager.db`, volume `./data`).
+- Prod: `docker compose up -d` pulls `ghcr.io/macsatcom/syncthingmanager` (override with `SM_IMAGE`); local build: add `-f docker-compose.build.yml` + `--build`. Uses `.env` (`SM_PASSWORD` required, see `.env.example`); no source mount, uid 1000, deps pinned in `requirements.lock`. App on port 8400 (`SM_PORT`), DB `SM_DB_PATH` (`/data/manager.db`, volume `./data`).
 - Compose uses `network_mode: host` so SSH tunnels/localhost Syncthing instances are reachable. Dev override mounts `./` at `/src`, so code edits need no rebuild (restart for the server).
 - Auth: `create_app(Settings(password=None))` disables auth (tests rely on it; conftest unsets `SM_PASSWORD`). Public paths: `/login`, `/healthz`, `/static/*`.
 - Schema: add a function to `MIGRATIONS` in `app/migrations.py` (PRAGMA user_version); never edit existing ones.

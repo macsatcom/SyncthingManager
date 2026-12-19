@@ -3,6 +3,7 @@ services:
   app:
     image: syncthingmanager-app-dev
     build:
+      context: .
       args:
         INSTALL_DEV: "1"
     environment:

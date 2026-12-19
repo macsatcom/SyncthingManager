@@ -1,113 +1,271 @@
-# SyncthingManager
+<p align="center">
+  <img src="app/static/img/logo.png" alt="Syncthing Manager logo" width="120">
+</p>
 
-Central web UI for managing multiple Syncthing v2 instances (overview/mesh, folder & device edit, pending inbox, new-share wizard).
+<h1 align="center">Syncthing Manager</h1>
 
-## Run
+<p align="center">
+  One web dashboard for all your <a href="https://syncthing.net">Syncthing</a> v2 instances: see the whole mesh at a
+  glance, edit folders and devices, accept pending requests, share new folders across machines, and get notified when
+  something breaks.
+</p>
 
-    cp .env.example .env           # set SM_PASSWORD (required)
-    docker compose up -d --build   # UI on http://<host>:8400 (SM_PORT)
+<p align="center">
+  <img src="assets/screenshots/overview.png" alt="Overview: instance cards, mesh graph and folder matrix" width="900">
+</p>
 
-Data lives in `./data/manager.db` (`SM_DB_PATH`). The compose file uses `network_mode: host`, so `localhost` ports
-(including SSH tunnels) are reachable from the app. The container runs as uid 1000; when upgrading from the POC (which ran
-as root) run `sudo chown -R 1000:1000 data` once. The database schema upgrades itself on start.
+## Features
 
-### Development
+- **Overview** – status cards for every instance, a live graph of which devices are connected, and a folder × device
+  matrix showing sync state and data still to transfer. Updates live, no reloading.
+- **Instances** – add, test and edit connections; per-instance folders, devices, settings, and 24h/7d stats graphs
+  (memory, traffic, data synced).
+- **Folder & device editing** – change labels, paths, folder type, sharing, versioning, ignore patterns and advanced
+  options, with a preview of exactly what will change before it's applied.
+- **Pending inbox** – accept or dismiss new device and folder requests from one place.
+- **New share wizard** – share a folder between two or more devices in one step; paths are suggested per machine.
+- **Errors** – one list of everything that needs attention: unreachable instances, folder errors, failing items,
+  discovery/listener problems, missing GUI passwords.
+- **Notifications** – a built-in feed plus Telegram, Signal, SMS or any [Apprise](https://github.com/caronc/apprise/wiki)
+  target, with per-type delays, reminders, hourly caps and "resolved" messages that say how long the problem lasted.
+- Light and dark theme (follows your system), works on small screens.
 
-The dev override mounts the source at `/src` (code edits need only a restart), installs test dependencies and uses
-password `dev`:
+<table>
+  <tr>
+    <td><img src="assets/screenshots/errors.png" alt="Errors page"></td>
+    <td><img src="assets/screenshots/pending.png" alt="Pending requests"></td>
+  </tr>
+  <tr>
+    <td><img src="assets/screenshots/new-share.png" alt="New share wizard"></td>
+    <td><img src="assets/screenshots/folder-edit.png" alt="Folder editor"></td>
+  </tr>
+  <tr>
+    <td><img src="assets/screenshots/instances.png" alt="Instances list"></td>
+    <td><img src="assets/screenshots/overview-dark.png" alt="Overview in dark mode"></td>
+  </tr>
+</table>
 
-    docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
-    docker compose -f docker-compose.yml -f docker-compose.dev.yml run --rm app pytest -q
+## Quick start
 
-Dependencies are pinned in `requirements.lock`; after changing `pyproject.toml`, regenerate it with `pip freeze` from a clean install.
+You need Docker with the Compose plugin. Create a directory with these two files:
 
-## Security
+**`docker-compose.yml`**
 
-- The UI is protected by a single password (`SM_PASSWORD` in `.env`). Sessions are signed cookies valid for
-  `SM_SESSION_HOURS` (default 7 days); changing the password logs everyone out. Repeated wrong passwords from one address
-  are throttled (5 per 5 minutes).
-- Intended for a trusted LAN or behind a reverse proxy. Plain HTTP is supported; use an SSH tunnel or a TLS proxy if the
-  path isn't trusted. When the proxy serves HTTPS, set `SM_COOKIE_SECURE=1`.
-- **Reverse proxy must preserve the `Host` header** - cross-site POSTs are rejected by comparing `Origin` with `Host`.
-  nginx example:
+```yaml
+services:
+  app:
+    image: ghcr.io/macsatcom/syncthingmanager:latest
+    network_mode: host
+    env_file: .env
+    environment:
+      SM_DB_PATH: /data/manager.db
+    volumes:
+      - ./data:/data
+    restart: unless-stopped
+```
 
-      location / {
-          proxy_pass http://127.0.0.1:8400;
-          proxy_set_header Host $host;
-          proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-          proxy_set_header X-Forwarded-Proto $scheme;
-          proxy_buffering off;          # live updates (server-sent events)
-          proxy_read_timeout 1h;
-      }
+**`.env`**
 
-  With a proxy on the same host, consider `SM_HOST=127.0.0.1`. `SM_FORWARDED_ALLOW_IPS` lists the proxies trusted for
-  `X-Forwarded-*` (default `127.0.0.1`). If the proxy runs on another machine, add its IP; otherwise all users share one
-  login-throttle bucket. Don't use `*` unless the port is reachable only through the proxy - clients could fake their
-  address and bypass the throttle.
-- Logging out removes the cookie from the browser; to revoke all sessions (e.g. a leaked cookie) change `SM_PASSWORD`.
-- Syncthing API keys are stored unencrypted in `data/manager.db`; anyone with that file controls every registered
-  instance. Keep `data/` (and backups) readable only by the owner.
-- `/healthz` is public (no data), for health checks.
+```dotenv
+SM_PASSWORD=choose-a-strong-password
+TZ=Europe/Copenhagen
+```
+
+Then:
+
+```sh
+mkdir -p data && sudo chown 1000:1000 data   # the container runs as uid 1000
+docker compose up -d
+```
+
+Open `http://<host>:8400`, sign in, and add your first instance under **Instances → Add instance**.
+
+To upgrade: `docker compose pull && docker compose up -d`. The database schema upgrades itself on start.
+Pin a version (e.g. `:1.0.0`) instead of `:latest` if you prefer to upgrade deliberately.
+
+> **Why host networking?** It lets the app reach Syncthing instances on `localhost`, including SSH tunnels on the
+> Docker host. If all your instances are reachable over the network, you can use `ports: ["8400:8400"]` instead.
+
+## Configuration
+
+All settings are environment variables, usually set in `.env`. Only `SM_PASSWORD` is required; see
+[`.env.example`](.env.example) for a commented template.
+
+| Variable | Default | Description |
+|---|---|---|
+| `SM_PASSWORD` | – | Password for the web UI. The app refuses to start without it. |
+| `SM_HOST` | `0.0.0.0` | Interface to listen on. Use `127.0.0.1` when only a local reverse proxy or tunnel should reach it. |
+| `SM_PORT` | `8400` | Port to listen on. |
+| `SM_DB_PATH` | `/data/manager.db` | SQLite database location inside the container. |
+| `SM_SESSION_HOURS` | `168` | How long a login stays valid. |
+| `SM_COOKIE_SECURE` | `0` | Set to `1` when users reach the UI over HTTPS. |
+| `SM_FORWARDED_ALLOW_IPS` | `127.0.0.1` | Reverse proxies trusted for `X-Forwarded-*` (comma separated). See [Security](#security). |
+| `SM_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR`. |
+| `TZ` | `UTC` | Time zone for times shown in the UI, e.g. `Europe/Copenhagen`. |
+
+## Adding an instance
+
+**Instances → Add instance**, then fill in:
+
+- **Name** – shown throughout the UI.
+- **Base URL** – the Syncthing GUI address, e.g. `http://192.168.1.20:8384`.
+- **API key** – from the Syncthing GUI under *Actions → Settings → General*.
+- **Host header** – see below; `localhost` works for most setups.
+- **Peer address** (optional) – what *other* instances should dial to reach this one, e.g. `tcp://nas.lan:22000`.
+  Used by the new-share wizard instead of `dynamic`.
+- **Base folder** (optional) – root directory the wizard suggests new folder paths under.
+
+Press **Test connection** before saving.
+
+### Remote instances, tunnels and the Host header
+
+For an instance that isn't directly reachable, forward its GUI over SSH from the Docker host:
+
+```sh
+ssh -N -L 18384:localhost:8384 user@remote-host
+```
+
+and use `http://localhost:18384` as the base URL.
+
+Syncthing rejects requests with an unknown `Host` header (`403 Host check error`). The app therefore always sends the
+instance's **Host header** value (default `localhost`), whatever URL it connects to. If Syncthing is configured to only
+accept its real hostname, enter that instead.
+
+## Notifications
+
+The **Notifications** page is the in-app feed. Add external channels under **Notifications → Channels**, then tick them
+per notification type under **Notifications → Settings** (new channels start unticked). There you also set, per type,
+how long a problem must last before it's reported, how often to remind, an hourly cap, and how long it must be gone
+before a "resolved" message is sent.
+
+**Telegram** – talk to @BotFather, send `/newbot` and copy the token. Send any message to your bot, then find your chat
+id at `https://api.telegram.org/bot<TOKEN>/getUpdates` (`message.chat.id`) or via @userinfobot. Add a Telegram channel
+with token and chat id, and press **Test**.
+
+**Signal** – runs through a [signal-cli REST API](https://github.com/bbernhard/signal-cli-rest-api) container. Add it to
+your `docker-compose.yml`:
+
+```yaml
+  signal-api:
+    image: bbernhard/signal-cli-rest-api:0.102
+    environment:
+      MODE: native
+    volumes:
+      - ./data/signal:/home/.local/share/signal-cli
+    ports:
+      - "127.0.0.1:9922:8080"
+    restart: unless-stopped
+```
+
+Start it, open `http://127.0.0.1:9922/v1/qrcodelink?device_name=syncthingmanager` and scan the code in the Signal app
+(*Settings → Linked devices*). Add a Signal channel with API URL `http://127.0.0.1:9922`, your number as sender and one
+recipient per line. Sending to your own number shows up as "Note to Self". Group recipients are `group.<id>`; ids that
+contain `+` or `/` can't be used through Apprise.
+
+**SMS** – via [sms-gateway-sim7600](https://github.com/macsatcom/sms-gateway-sim7600). Add an *SMS gateway* channel with
+the gateway URL (use its restricted port, e.g. `http://host:8007`), an API key from the gateway's `API_KEYS`, and
+recipients in international format (`+4512345678`), one per line. **Test** shows modem registration and signal
+strength, then sends a test SMS to every recipient. Messages over 160 characters are split into several SMS.
+
+**Anything else** – add a *Custom* channel with any [Apprise URL](https://github.com/caronc/apprise/wiki).
 
 ## Instance stats
 
-The instance Overview tab shows CPU count, total RAM, hashing speed and platform, plus 24h / 7d graphs of Syncthing's
-memory use, traffic in/out, data synced and data still to sync; the overview cards show a one-line summary. Readings are
-taken from the Syncthing API every 5 minutes (first one ~30 s after start) and kept for 7 days; offline periods show as gaps.
+An instance's **Overview** tab shows CPU count, total RAM, hashing speed and platform, plus 24h and 7d graphs of
+Syncthing's memory use, traffic in/out, data synced and data still to sync. The overview cards show a one-line summary.
+Readings are taken every 5 minutes (the first about 30 seconds after start) and kept for 7 days; offline periods show as
+gaps.
 
-Syncthing does not report CPU usage, RAM in use on the machine, or free disk space. It only raises an "insufficient
-space" folder error once free space drops below the folder's `minDiskFree` (default 1%) and then stops syncing that
-folder; raise `minDiskFree` in the folder settings to get that warning earlier.
+Syncthing doesn't report CPU usage, the machine's RAM in use, or free disk space. It only raises an "insufficient space"
+folder error once free space drops below the folder's `minDiskFree` (default 1%), and then stops syncing that folder.
+Raise `minDiskFree` in the folder's advanced settings to get that warning earlier.
 
 ## Backups
 
-`python -m app.backup [dest_dir]` writes a consistent copy of the database (safe while the app runs) to
-`data/backups/manager-YYYYmmdd-HHMMSS.db` (mode 0600) and keeps the newest 14. Nightly via host cron:
+Everything the app knows lives in `data/manager.db`. To take a consistent copy while the app is running:
 
-    0 3 * * * cd /path/to/SyncthingManager && docker compose exec -T app python -m app.backup
+```sh
+docker compose exec -T app python -m app.backup
+```
+
+This writes `data/backups/manager-YYYYmmdd-HHMMSS.db` (mode 0600) and keeps the newest 14. Run it nightly from the host's
+crontab:
+
+```cron
+0 3 * * * cd /path/to/syncthingmanager && docker compose exec -T app python -m app.backup
+```
 
 Copy `data/backups` off the machine. If you use Signal, also back up `data/signal` (stop `signal-api` first).
-Restore: stop the app, replace `data/manager.db` with a backup (remove any `manager.db-wal`/`-shm`), start it.
 
-## Add an instance
+**Restore:** stop the app, replace `data/manager.db` with a backup (delete any `manager.db-wal` and `manager.db-shm`
+next to it), and start it again.
 
-UI → Instances → New. Fields: name, base URL (e.g. `http://localhost:8384`), API key (Syncthing GUI → Actions → Settings),
-Host header, optional `peer_address` (what *other* instances should dial, e.g. `tcp://host:22000`; default `dynamic`),
-optional base folder (suggested wizard path root). Use "Test" before saving.
+## Security
 
-### Tunnels / Host header
-Remote instances: `ssh -N -L 18384:localhost:8384 user@host`, then base URL `http://localhost:18384`.
-Syncthing rejects unknown `Host` headers with 403 "Host check error", so the app sends the instance's `host_header`
-(default `localhost`) regardless of the URL used. Set it to whatever Syncthing's GUI accepts (e.g. its real hostname).
+- The UI is protected by a single password (`SM_PASSWORD`). Sessions are signed cookies valid for `SM_SESSION_HOURS`;
+  changing the password signs everyone out. Repeated wrong passwords from one address are throttled (5 per 5 minutes).
+- Signing out removes the cookie from that browser. To revoke every session (e.g. after a leaked cookie), change
+  `SM_PASSWORD`.
+- Meant for a trusted LAN or behind a reverse proxy. Plain HTTP works; use an SSH tunnel or a TLS proxy if the network
+  path isn't trusted, and set `SM_COOKIE_SECURE=1` when the proxy serves HTTPS.
+- **Syncthing API keys are stored unencrypted** in `data/manager.db`. Anyone with that file controls every registered
+  instance, so keep `data/` and its backups readable only by their owner.
+- `/healthz` is public and returns only status and version, for health checks.
 
-## Integration setup (real Syncthing)
+### Reverse proxy
 
-    docker compose -f docker-compose.test.yml up -d
-    docker compose up -d --build
+The proxy **must preserve the `Host` header**: cross-site POSTs are blocked by comparing `Origin` with `Host`. Live
+updates use server-sent events, so turn off response buffering. nginx example:
 
-Register: A = `http://localhost:18384`, key `key-a`, peer_address `tcp://st-a:22000`, base folder `/var/syncthing`;
-B = `http://localhost:28384`, key `key-b`, peer_address `tcp://st-b:22000`, base folder `/var/syncthing/other`.
-Then run the wizard. Tear down: `docker compose -f docker-compose.test.yml down -v`.
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:8400;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_buffering off;
+    proxy_read_timeout 1h;
+}
+```
 
-## Notification channels
+With the proxy on the same host, consider `SM_HOST=127.0.0.1`. `SM_FORWARDED_ALLOW_IPS` lists the proxies whose
+`X-Forwarded-*` headers are trusted. If the proxy runs on another machine, add its IP; otherwise all users share one
+login-throttle bucket. Don't use `*` unless the app port is reachable *only* through the proxy, since clients could then
+fake their address and bypass the throttle.
 
-UI → Notifications → Channels. Each channel is enabled per notification type in Notifications → Settings (new channels start unticked).
+## Development
 
-**Telegram:** talk to @BotFather, `/newbot`, copy the token. Send any message to your bot, then get your chat id from
-`https://api.telegram.org/bot<TOKEN>/getUpdates` (`message.chat.id`) or from @userinfobot. Add a Telegram channel with token + chat id, then press Test.
+Everything runs in Docker; no local Python needed. Clone the repository, then:
 
-**Signal** (via a local signal-cli REST API container):
+```sh
+D="docker compose -f docker-compose.yml -f docker-compose.dev.yml"
+$D up -d --build          # source mounted at /src, password "dev", http://localhost:8400
+$D run --rm app pytest -q # test suite
+```
 
-    docker compose --profile signal up -d signal-api
+The dev override mounts the source into the container, so code edits only need a restart, and installs the test
+dependencies. Dependencies are pinned in `requirements.lock`; after changing `pyproject.toml`, regenerate it with
+`pip freeze` from a clean install.
 
-Open http://127.0.0.1:9922/v1/qrcodelink?device_name=syncthingmanager and scan it in the Signal app (Settings → Linked devices).
-Add a Signal channel: API URL `http://127.0.0.1:9922` (the app uses host networking), from = your number, to = recipient number(s)
-(one per line). Sending to yourself shows up as "Note to Self".
-Group recipients are `group.<id>`; ids containing `+` or `/` (some base64 ids) can't be used via Apprise.
+To run your own build in production instead of the published image:
 
-**SMS gateway** ([sms-gateway-sim7600](https://github.com/macsatcom/sms-gateway-sim7600)):
-add an "SMS gateway" channel with the gateway URL (use the restricted port, e.g. `http://host:8007`), an API key from the gateway's
-`API_KEYS`, and recipients in international format (`+4512345678`, one per line). Messages over 160 characters are split by the gateway into several SMS.
-Test shows modem registration and signal, then sends a test SMS to every recipient.
+```sh
+docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+```
 
-**Custom:** any [Apprise URL](https://github.com/caronc/apprise/wiki).
+### Trying it against real Syncthing
+
+[`docker-compose.test.yml`](docker-compose.test.yml) starts two throwaway Syncthing v2 instances:
+
+```sh
+docker compose -f docker-compose.test.yml up -d
+```
+
+Register them in the UI:
+
+| | Base URL | API key | Peer address | Base folder |
+|---|---|---|---|---|
+| A | `http://localhost:18384` | `key-a` | `tcp://st-a:22000` | `/var/syncthing` |
+| B | `http://localhost:28384` | `key-b` | `tcp://st-b:22000` | `/var/syncthing/other` |
+
+Then try the new-share wizard. Tear down with `docker compose -f docker-compose.test.yml down -v`.
