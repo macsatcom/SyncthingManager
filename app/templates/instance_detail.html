@@ -15,6 +15,7 @@
   {% if st.restart_required %}<p><span class="pill warn">restart required</span>
     <button class="btn" hx-post="/instances/{{ inst.id }}/restart" hx-swap="none" hx-confirm="Restart {{ inst.name }}?">Restart</button></p>{% endif %}
 </div>
+<section class="card" id="stats" hx-get="/i/{{ inst.id }}/stats" hx-trigger="load" hx-swap="innerHTML" aria-live="polite"></section>
 {% elif tab == "folders" %}
 <table>
   <thead><tr><th>Label</th><th>Path</th><th>State</th><th>Need</th><th>Failed</th><th>Shared with</th></tr></thead>

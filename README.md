@@ -49,6 +49,16 @@ Dependencies are pinned in `requirements.lock`; after changing `pyproject.toml`,
   instance. Keep `data/` (and backups) readable only by the owner.
 - `/healthz` is public (no data), for health checks.
 
+## Instance stats
+
+The instance Overview tab shows CPU count, total RAM, hashing speed and platform, plus 24h / 7d graphs of Syncthing's
+memory use, traffic in/out, data synced and data still to sync; the overview cards show a one-line summary. Readings are
+taken from the Syncthing API every 5 minutes (first one ~30 s after start) and kept for 7 days; offline periods show as gaps.
+
+Syncthing does not report CPU usage, RAM in use on the machine, or free disk space. It only raises an "insufficient
+space" folder error once free space drops below the folder's `minDiskFree` (default 1%) and then stops syncing that
+folder; raise `minDiskFree` in the folder settings to get that warning earlier.
+
 ## Backups
 
 `python -m app.backup [dest_dir]` writes a consistent copy of the database (safe while the app runs) to

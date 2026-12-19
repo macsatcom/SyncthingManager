@@ -18,9 +18,11 @@ async def collect(client, state, now: float) -> tuple[Sample, Info]:
 
 
 class StatsSampler:
-    def __init__(self, app, store: StatsStore, interval: float = 300, retention: float = 604800, clock=time.time):
+    def __init__(self, app, store: StatsStore, interval: float = 300, retention: float = 604800, clock=time.time,
+                 initial_delay: float = 30):
         self.app, self.store = app, store
         self.interval, self.retention, self.clock = interval, retention, clock
+        self.initial_delay = initial_delay  # let listeners connect before the first reading
         self._task: asyncio.Task | None = None
 
     async def tick(self) -> None:
@@ -38,6 +40,7 @@ class StatsSampler:
         self.store.prune(now - self.retention)
 
     async def _loop(self) -> None:
+        await asyncio.sleep(self.initial_delay)
         while True:
             try:
                 await self.tick()

@@ -1,0 +1,14 @@
+<div class="row between stats-head">
+  <p class="muted small">{% if info %}{{ info.num_cpu }} CPUs · {{ ram }} RAM · hashing {{ "%.0f"|format(info.hash_perf or 0) }} MB/s · {{ info.platform }}{% endif %}</p>
+  <nav class="seg">{% for r in ranges %}<a href="#" data-range="{{ r }}"{% if r == range %} aria-current="true"{% endif %}
+    hx-get="/i/{{ iid }}/stats?range={{ r }}" hx-target="#stats" hx-swap="innerHTML">{{ r }}</a>{% endfor %}</nav>
+</div>
+{% if not rows %}<p class="muted">No data yet – first readings appear within 5 minutes.</p>
+{% else %}
+<table class="stats">
+  <tbody>
+  {% for label, cur, graphs in rows %}<tr><th scope="row">{{ label }}</th><td class="num">{{ cur }}</td>
+    <td>{% for g in graphs %}{{ g }}{% endfor %}</td></tr>{% endfor %}
+  </tbody>
+</table>
+{% endif %}

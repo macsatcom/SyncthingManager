@@ -14,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from app import __version__
 from app.migrations import get_or_create_secret, migrate
 from app.auth import COOKIE, LoginThrottle, check_token, session_key
-from app.routes import auth as auth_routes
+from app.routes import auth as auth_routes, stats as stats_routes
 
 from app.bus import EventBus
 from app.db import InstanceStore
@@ -104,6 +104,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(errors_routes.router)
     app.include_router(wizard_routes.router)
     app.include_router(notifications_routes.router)
+    app.include_router(stats_routes.router)
 
     return app
 

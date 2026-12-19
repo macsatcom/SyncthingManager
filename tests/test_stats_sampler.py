@@ -71,7 +71,7 @@ async def test_start_ticks_immediately(tmp_path):
     respx.get("http://a/rest/system/connections").respond(json=CONN)
     app, store = _setup(tmp_path)
     a = _add(app, "http://a")
-    s = StatsSampler(app, store, clock=lambda: 1000.0)
+    s = StatsSampler(app, store, clock=lambda: 1000.0, initial_delay=0)
     await s.start()
     for _ in range(20):
         await asyncio.sleep(0.01)
@@ -107,3 +107,8 @@ def test_delete_instance_removes_samples(tmp_path):
         app.state.stats.set_info(inst.id, Info(1, 1, 1.0, "x", 1.0))
         assert c.post(f"/instances/{inst.id}/delete").status_code == 303
         assert app.state.stats.samples(inst.id, 0) == [] and app.state.stats.get_info(inst.id) is None
+
+
+def test_default_initial_delay_waits_for_listeners(tmp_path):
+    app, store = _setup(tmp_path)
+    assert StatsSampler(app, store).initial_delay == 30

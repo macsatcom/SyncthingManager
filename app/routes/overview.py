@@ -6,19 +6,12 @@ from fastapi.responses import HTMLResponse
 from app.issues import collect_issues, count_issues
 from app.mesh import build_mesh
 from app.routes.instances import templates
+from app.stats.fmt import _human, card_line
 from app.st_client import SyncthingError
 
 router = APIRouter()
 
 
-def _human(n) -> str:
-    if not n:
-        return ""
-    n = float(n)
-    for u in ("B", "KiB", "MiB", "GiB", "TiB"):
-        if n < 1024 or u == "TiB":
-            return f"{n:.0f} {u}" if u == "B" else f"{n:.1f} {u}"
-        n /= 1024
 
 
 templates.env.filters["human_bytes"] = _human
@@ -39,7 +32,8 @@ def _cards(request: Request, error: str | None = None):
     states = {iid: l.state for iid, l in request.app.state.listeners.items()}
     issues = collect_issues(insts, states)
     counts = {i.id: count_issues([x for x in issues if x.instance_id == i.id]) for i in insts}
-    return templates.TemplateResponse(request, "overview_instances.html", {"rows": rows, "error": error, "counts": counts})
+    return templates.TemplateResponse(request, "overview_instances.html", {"rows": rows, "error": error, "counts": counts,
+        "stats": {k: card_line(v) for k, v in request.app.state.stats.latest([i.id for i in insts]).items()}})
 
 
 @router.get("/", response_class=HTMLResponse)

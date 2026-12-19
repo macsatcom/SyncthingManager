@@ -57,3 +57,10 @@ a.plain{text-decoration:none}
 .login h1{font-size:1.2rem;margin:0 0 .4rem}
 .side .logout{margin-top:auto}.side .logout .btn{width:100%}
 .side .version{margin-top:auto;padding:.45rem .7rem}.side .logout+.version{margin-top:.5rem}
+.stats-head p{margin:0}.seg{display:flex;gap:.25rem}.seg a{padding:.15rem .6rem;border-radius:6px;color:var(--muted);text-decoration:none}
+.seg a[aria-current]{background:var(--bg);color:var(--accent);font-weight:600}
+table.stats{border:0;margin-top:.6rem}table.stats th{text-transform:none;letter-spacing:0;font-size:.9rem;color:var(--text);font-weight:500;width:11rem}
+table.stats td.num{white-space:nowrap;font-variant-numeric:tabular-nums;width:10rem}
+.spark{width:100%;max-width:320px;height:48px;display:block}.spark+.spark{margin-top:.3rem}
+.spark polyline{fill:none;stroke:var(--accent);stroke-width:1.5;vector-effect:non-scaling-stroke}
+.spark circle{fill:transparent}.spark circle:hover{fill:var(--accent)}

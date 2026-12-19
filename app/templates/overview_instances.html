@@ -7,6 +7,7 @@
       {% if st and st.online %}<span class="pill ok">online</span>{% else %}<span class="pill bad">down</span>{% endif %}</div>
     <div class="muted small">{{ st.version if st and st.version else "–" }}
       · {% if st and st.uptime is not none %}{{ st.uptime // 3600 }}h {{ (st.uptime % 3600) // 60 }}m{% else %}–{% endif %}</div>
+    {% if stats.get(r.inst.id) %}<div class="small">{{ stats[r.inst.id] }}</div>{% endif %}
     {% if st and st.error %}<div class="small err">{{ st.error }}</div>{% endif %}
     {% set c = counts.get(r.inst.id) %}{% if c and (c[0] or c[1]) %}
     <div class="row small"><a href="/errors#instance-{{ r.inst.id }}">{% if c[0] %}<span class="badge badge-err">{{ c[0] }}</span>{% endif %}{% if c[1] %}<span class="badge badge-warn">{{ c[1] }}</span>{% endif %}</a></div>
