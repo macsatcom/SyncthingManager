@@ -23,12 +23,16 @@ def mib(v) -> str:
     return f"{v:.0f} MiB"
 
 
-def card_line(samples) -> str | None:
-    if not samples:
+STALE_S = 900
+
+
+def card_line(samples, now: float | None = None) -> str | None:
+    if not samples or (now is not None and now - samples[-1].time > STALE_S):
         return None
     b = samples[-1]
     parts = [mib(b.rss_mib)] if b.rss_mib is not None else []
-    rin, rout = rate(samples, "in_bytes"), rate(samples, "out_bytes")
+    recent = [x for x in samples if b.time - x.time <= STALE_S]
+    rin, rout = rate(recent, "in_bytes"), rate(recent, "out_bytes")
     if rin and rout:
         parts.append(f"↓{per_s(rin[-1][1])} ↑{per_s(rout[-1][1])}")
     if b.global_bytes is not None:

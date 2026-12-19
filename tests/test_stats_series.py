@@ -45,3 +45,27 @@ def test_sparkline_segments():
 
 def test_sparkline_escapes_label():
     assert "<b>" not in str(sparkline([[(0.0, 1.0)]], 0, 1, fmt=str, label="<b>"))
+
+
+def test_card_line_hidden_when_stale():
+    from app.stats.fmt import card_line
+    s = [Sample(0.0, 40, 0, 0, 10, 0), Sample(300.0, 41, 3000, 300, 10, 0)]
+    assert card_line(s, now=400.0).startswith("41 MiB · ↓")
+    assert card_line(s, now=300.0 + 3 * 86400) is None
+
+
+def test_card_line_no_rate_across_outage():
+    from app.stats.fmt import card_line
+    s = [Sample(0.0, 40, 0, 0, 10, 0), Sample(86400.0, 41, 3000, 300, 10, 0)]
+    assert "/s" not in card_line(s, now=86500.0)
+
+
+def test_hover_label_shows_timezone():
+    out = str(sparkline([[(0.0, 1.0)]], 0, 1, fmt=str, label="x"))
+    import time
+    assert time.strftime("%Z", time.localtime(0)) in out
+
+
+def test_7d_breaks_on_missing_hour():
+    from app.routes.stats import RANGES
+    assert RANGES["7d"][1:] == (3600, 3600)

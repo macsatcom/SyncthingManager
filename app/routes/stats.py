@@ -9,7 +9,7 @@ from app.stats.series import downsample, gauge, rate, split_gaps
 from app.stats.svg import sparkline
 
 router = APIRouter()
-RANGES = {"24h": (86400, None, 900), "7d": (604800, 3600, 7200)}
+RANGES = {"24h": (86400, None, 900), "7d": (604800, 3600, 3600)}
 
 
 @router.get("/i/{iid}/stats", response_class=HTMLResponse)

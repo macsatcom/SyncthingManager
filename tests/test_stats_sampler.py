@@ -112,3 +112,31 @@ def test_delete_instance_removes_samples(tmp_path):
 def test_default_initial_delay_waits_for_listeners(tmp_path):
     app, store = _setup(tmp_path)
     assert StatsSampler(app, store).initial_delay == 30
+
+
+async def test_tick_skips_instance_deleted_during_collect(tmp_path, monkeypatch):
+    import app.stats.sampler as sm
+    app, store = _setup(tmp_path)
+    a = _add(app, "http://a")
+
+    async def fake(client, state, now):
+        app.state.store.delete(a.id)
+        return Sample(now, 1, 1, 1, 1, 1), Info(1, 1, 1.0, "x", now)
+    monkeypatch.setattr(sm, "collect", fake)
+    await StatsSampler(app, store, clock=lambda: 1000.0).tick()
+    assert store.samples(a.id, 0) == [] and store.get_info(a.id) is None
+
+
+@respx.mock
+async def test_collect_only_configured_folders_and_gap_when_missing(tmp_path):
+    respx.get("http://a/rest/svc/report").respond(json=REPORT)
+    respx.get("http://a/rest/system/connections").respond(json=CONN)
+    app, _ = _setup(tmp_path)
+    inst = _add(app, "http://a")
+    l = app.state.listeners[inst.id]
+    l.state.config = {"folders": [{"id": "a"}]}
+    s, _ = await collect(l.client, l.state, 1.0)
+    assert (s.global_bytes, s.need_bytes) == (10, 1)
+    l.state.config = {"folders": [{"id": "a"}, {"id": "gone"}]}
+    s, _ = await collect(l.client, l.state, 1.0)
+    assert (s.global_bytes, s.need_bytes) == (None, None)

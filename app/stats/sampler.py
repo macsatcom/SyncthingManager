@@ -10,9 +10,13 @@ log = logging.getLogger(__name__)
 async def collect(client, state, now: float) -> tuple[Sample, Info]:
     rep = await client.get("/rest/svc/report")
     tot = (await client.get("/rest/system/connections")).get("total") or {}
-    fs = [v for v in state.folder_status.values() if v]
-    sample = Sample(now, rep.get("processRSSMiB"), tot.get("inBytesTotal"), tot.get("outBytesTotal"),
-                    sum(v.get("globalBytes") or 0 for v in fs), sum(v.get("needBytes") or 0 for v in fs))
+    ids = [f["id"] for f in (state.config or {}).get("folders", [])] if state.config else list(state.folder_status)
+    fs = [state.folder_status.get(i) for i in ids]
+    if all(v and "globalBytes" in v for v in fs):
+        glob, need = sum(v["globalBytes"] for v in fs), sum(v.get("needBytes") or 0 for v in fs)
+    else:  # a folder without status: record a gap rather than a misleading total
+        glob = need = None
+    sample = Sample(now, rep.get("processRSSMiB"), tot.get("inBytesTotal"), tot.get("outBytesTotal"), glob, need)
     info = Info(rep.get("numCPU"), rep.get("memorySize"), rep.get("hashPerf"), rep.get("platform"), now)
     return sample, info
 
@@ -33,6 +37,8 @@ class StatsSampler:
                 continue
             try:
                 sample, info = await collect(l.client, l.state, now)
+                if self.app.state.store.get(inst.id) is None:
+                    continue
                 self.store.add(inst.id, sample)
                 self.store.set_info(inst.id, info)
             except Exception as e:

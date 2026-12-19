@@ -21,7 +21,7 @@ def sparkline(segments, t0: float, t1: float, width: int = 320, height: int = 48
         parts.append('<polyline points="%s"/>' % " ".join(",".join(xy(t, v)) for t, v in seg))
     for t, v in pts:
         x, y = xy(t, v)
-        when = time.strftime("%a %H:%M", time.localtime(t))
+        when = time.strftime("%a %H:%M %Z", time.localtime(t))
         parts.append(f'<circle cx="{x}" cy="{y}" r="4"><title>{escape(fmt(v))} · {when}</title></circle>')
     parts.append("</svg>")
     return Markup("".join(parts))

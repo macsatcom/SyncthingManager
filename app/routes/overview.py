@@ -1,3 +1,4 @@
+import time
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
@@ -33,7 +34,7 @@ def _cards(request: Request, error: str | None = None):
     issues = collect_issues(insts, states)
     counts = {i.id: count_issues([x for x in issues if x.instance_id == i.id]) for i in insts}
     return templates.TemplateResponse(request, "overview_instances.html", {"rows": rows, "error": error, "counts": counts,
-        "stats": {k: card_line(v) for k, v in request.app.state.stats.latest([i.id for i in insts]).items()}})
+        "stats": {k: card_line(v, time.time()) for k, v in request.app.state.stats.latest([i.id for i in insts]).items()}})
 
 
 @router.get("/", response_class=HTMLResponse)
