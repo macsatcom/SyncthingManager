@@ -1,0 +1,1058 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SyncthingManager</title>
+<style>
+  /* ============ TOKENS ============ */
+  :root {
+    --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Inter", "Helvetica Neue", Arial, sans-serif;
+    --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", "Roboto Mono", Consolas, monospace;
+
+    --radius-sm: 6px;
+    --radius-md: 8px;
+    --radius-lg: 12px;
+
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-5: 24px;
+    --space-6: 32px;
+    --space-7: 48px;
+    --space-8: 64px;
+
+    --dur-fast: 120ms;
+    --dur-base: 180ms;
+    --ease: cubic-bezier(0.23, 1, 0.32, 1);
+
+    --text-xs: 12px;
+    --text-sm: 13px;
+    --text-base: 14px;
+    --text-md: 15px;
+    --text-lg: 18px;
+    --text-xl: 22px;
+    --text-2xl: 28px;
+  }
+
+  html[data-theme="dark"] {
+    --bg-0: #0a0b0d;
+    --bg-1: #0f1113;
+    --bg-2: #15171a;
+    --bg-3: #1b1e22;
+    --bg-raised: #17191c;
+    --border-subtle: #22262b;
+    --border: #2a2e34;
+    --border-strong: #383d45;
+
+    --text-primary: #e8eaed;
+    --text-secondary: #9aa1ab;
+    --text-tertiary: #686f79;
+    --text-disabled: #454a52;
+
+    --accent: #5b8def;
+    --accent-hover: #70a0f5;
+    --accent-bg: rgba(91, 141, 239, 0.12);
+    --accent-border: rgba(91, 141, 239, 0.35);
+
+    --success: #3ec28f;
+    --success-bg: rgba(62, 194, 143, 0.12);
+    --warning: #e0a63e;
+    --warning-bg: rgba(224, 166, 62, 0.12);
+    --danger: #e0615b;
+    --danger-bg: rgba(224, 97, 91, 0.12);
+    --neutral-dot: #6b7280;
+
+    --shadow-sm: 0 1px 2px rgba(0,0,0,0.3);
+    --shadow-md: 0 4px 16px rgba(0,0,0,0.4);
+    --shadow-lg: 0 12px 40px rgba(0,0,0,0.5);
+    --overlay: rgba(5, 6, 7, 0.6);
+
+    --focus-ring: 0 0 0 2px var(--bg-1), 0 0 0 4px var(--accent-border);
+    --scrollbar: #2a2e34;
+  }
+
+  html[data-theme="light"] {
+    --bg-0: #fafbfc;
+    --bg-1: #ffffff;
+    --bg-2: #f5f6f8;
+    --bg-3: #eef0f3;
+    --bg-raised: #ffffff;
+    --border-subtle: #eceef1;
+    --border: #e1e4e9;
+    --border-strong: #c9cdd4;
+
+    --text-primary: #1a1d21;
+    --text-secondary: #5c636e;
+    --text-tertiary: #868c96;
+    --text-disabled: #b4b9c1;
+
+    --accent: #3568d4;
+    --accent-hover: #2a56b8;
+    --accent-bg: rgba(53, 104, 212, 0.08);
+    --accent-border: rgba(53, 104, 212, 0.3);
+
+    --success: #1d9868;
+    --success-bg: rgba(29, 152, 104, 0.1);
+    --warning: #b5790a;
+    --warning-bg: rgba(181, 121, 10, 0.1);
+    --danger: #c43d36;
+    --danger-bg: rgba(196, 61, 54, 0.1);
+    --neutral-dot: #9aa1ab;
+
+    --shadow-sm: 0 1px 2px rgba(20,22,25,0.06);
+    --shadow-md: 0 4px 16px rgba(20,22,25,0.08);
+    --shadow-lg: 0 12px 40px rgba(20,22,25,0.12);
+    --overlay: rgba(20, 22, 25, 0.35);
+
+    --focus-ring: 0 0 0 2px var(--bg-1), 0 0 0 4px var(--accent-border);
+    --scrollbar: #d8dbe0;
+  }
+
+  /* ============ RESET / BASE ============ */
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    font-family: var(--font-sans);
+    font-size: var(--text-base);
+    color: var(--text-primary);
+    background: var(--bg-0);
+    -webkit-font-smoothing: antialiased;
+    transition: background var(--dur-base) var(--ease), color var(--dur-base) var(--ease);
+  }
+  h1, h2, h3, h4, p { margin: 0; }
+  button { font-family: inherit; }
+  svg { display: block; flex-shrink: 0; }
+  ::selection { background: var(--accent-border); }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-thumb { background: var(--scrollbar); border-radius: 8px; border: 2px solid var(--bg-1); }
+  ::-webkit-scrollbar-track { background: transparent; }
+  :focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: var(--radius-sm); }
+
+  a { color: inherit; text-decoration: none; }
+
+  /* ============ APP SHELL ============ */
+  .app {
+    display: grid;
+    grid-template-columns: 240px 1fr;
+    grid-template-rows: 52px 1fr;
+    height: 100vh;
+    height: 100dvh;
+  }
+
+  .topbar {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 var(--space-5);
+    border-bottom: 1px solid var(--border-subtle);
+    background: var(--bg-1);
+  }
+  .topbar-left { display: flex; align-items: center; gap: var(--space-3); }
+  .brand { display: flex; align-items: center; gap: var(--space-2); font-weight: 600; font-size: var(--text-md); letter-spacing: -0.01em; }
+  .brand-mark {
+    width: 22px; height: 22px; border-radius: 6px;
+    background: linear-gradient(155deg, var(--accent), #8b5bef);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .brand-mark svg { width: 13px; height: 13px; color: white; }
+
+  .global-status {
+    display: flex; align-items: center; gap: var(--space-2);
+    font-size: var(--text-xs); color: var(--text-secondary);
+    padding: 4px 10px 4px 8px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+  }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--success); box-shadow: 0 0 0 3px var(--success-bg); }
+
+  .topbar-right { display: flex; align-items: center; gap: var(--space-3); }
+  .icon-btn {
+    width: 30px; height: 30px; display: flex; align-items: center; justify-content: center;
+    border-radius: var(--radius-sm); color: var(--text-secondary); background: transparent; border: 1px solid transparent;
+    cursor: pointer; transition: all var(--dur-fast) var(--ease);
+  }
+  .icon-btn:hover { background: var(--bg-2); color: var(--text-primary); border-color: var(--border); }
+  .icon-btn svg { width: 16px; height: 16px; }
+
+  .avatar {
+    width: 28px; height: 28px; border-radius: 50%;
+    background: var(--bg-3); border: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 11px; font-weight: 600; color: var(--text-secondary);
+  }
+
+  /* ============ SIDEBAR ============ */
+  .sidebar {
+    background: var(--bg-1);
+    border-right: 1px solid var(--border-subtle);
+    padding: var(--space-4) var(--space-3);
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  .nav-section { margin-bottom: var(--space-5); }
+  .nav-label {
+    font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase;
+    color: var(--text-tertiary); padding: 0 var(--space-3); margin-bottom: var(--space-2);
+  }
+  .nav-item {
+    display: flex; align-items: center; gap: var(--space-3);
+    padding: 7px var(--space-3); border-radius: var(--radius-sm);
+    font-size: var(--text-sm); color: var(--text-secondary); cursor: pointer;
+    transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+    position: relative;
+  }
+  .nav-item svg { width: 16px; height: 16px; opacity: 0.85; }
+  .nav-item:hover { background: var(--bg-2); color: var(--text-primary); }
+  .nav-item.active { background: var(--accent-bg); color: var(--accent); font-weight: 500; }
+  .nav-item.active svg { opacity: 1; }
+  .nav-item .count {
+    margin-left: auto; font-size: 11px; color: var(--text-tertiary);
+    background: var(--bg-3); padding: 1px 6px; border-radius: 999px;
+  }
+  .nav-item.active .count { color: var(--accent); background: var(--accent-bg); }
+
+  .sidebar-footer {
+    margin-top: auto; padding: var(--space-3);
+    border-top: 1px solid var(--border-subtle);
+    font-size: var(--text-xs); color: var(--text-tertiary);
+    display: flex; align-items: center; justify-content: space-between;
+  }
+
+  /* ============ MAIN CONTENT ============ */
+  .main {
+    overflow-y: auto;
+    background: var(--bg-0);
+  }
+  .view { display: none; }
+  .view.active { display: block; }
+
+  .page {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: var(--space-6) var(--space-6) var(--space-8);
+  }
+  .page-header {
+    display: flex; align-items: flex-start; justify-content: space-between;
+    margin-bottom: var(--space-6);
+    gap: var(--space-4);
+  }
+  .page-title { font-size: var(--text-2xl); font-weight: 650; letter-spacing: -0.02em; }
+  .page-sub { font-size: var(--text-sm); color: var(--text-secondary); margin-top: 4px; }
+
+  /* ============ BUTTONS ============ */
+  .btn {
+    display: inline-flex; align-items: center; gap: var(--space-2);
+    padding: 7px 14px; border-radius: var(--radius-sm);
+    font-size: var(--text-sm); font-weight: 500; cursor: pointer;
+    border: 1px solid transparent; white-space: nowrap;
+    transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
+  }
+  .btn svg { width: 15px; height: 15px; }
+  .btn:active { transform: translateY(1px) scale(0.98); }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-primary:hover { background: var(--accent-hover); }
+  .btn-secondary { background: var(--bg-2); color: var(--text-primary); border-color: var(--border); }
+  .btn-secondary:hover { background: var(--bg-3); border-color: var(--border-strong); }
+  .btn-ghost { background: transparent; color: var(--text-secondary); }
+  .btn-ghost:hover { background: var(--bg-2); color: var(--text-primary); }
+  .btn-danger-ghost { background: transparent; color: var(--danger); }
+  .btn-danger-ghost:hover { background: var(--danger-bg); }
+  .btn-sm { padding: 5px 10px; font-size: var(--text-xs); }
+
+  /* ============ CARDS / SURFACES ============ */
+  .card {
+    background: var(--bg-1);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+  }
+  .card-pad { padding: var(--space-5); }
+
+  /* ============ STAT GRID ============ */
+  .stat-grid {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-3);
+    margin-bottom: var(--space-5);
+  }
+  .stat-card { padding: var(--space-4); }
+  .stat-label { font-size: var(--text-xs); color: var(--text-tertiary); display: flex; align-items: center; gap: 6px; }
+  .stat-label svg { width: 13px; height: 13px; }
+  .stat-value { font-size: var(--text-2xl); font-weight: 650; letter-spacing: -0.02em; margin-top: var(--space-2); font-variant-numeric: tabular-nums; }
+  .stat-delta { font-size: var(--text-xs); margin-top: 6px; display: flex; align-items: center; gap: 4px; color: var(--text-tertiary); }
+  .stat-delta.up { color: var(--success); }
+
+  /* ============ TABLE ============ */
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  thead th {
+    text-align: left; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em;
+    color: var(--text-tertiary); padding: var(--space-3) var(--space-4);
+    border-bottom: 1px solid var(--border-subtle);
+    position: sticky; top: 0; background: var(--bg-1);
+  }
+  tbody td { padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border-subtle); font-size: var(--text-sm); vertical-align: middle; }
+  tbody tr { transition: background var(--dur-fast) var(--ease); }
+  tbody tr:hover { background: var(--bg-2); }
+  tbody tr:last-child td { border-bottom: none; }
+  .cell-primary { font-weight: 500; color: var(--text-primary); }
+  .cell-mono { font-family: var(--font-mono); font-size: 12px; color: var(--text-secondary); }
+  .cell-muted { color: var(--text-tertiary); }
+  .row-flex { display: flex; align-items: center; gap: var(--space-3); }
+
+  .device-icon {
+    width: 30px; height: 30px; border-radius: var(--radius-sm);
+    background: var(--bg-3); border: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: center; color: var(--text-secondary);
+  }
+  .device-icon svg { width: 15px; height: 15px; }
+
+  /* ============ BADGES / STATUS ============ */
+  .badge {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-size: var(--text-xs); font-weight: 500;
+    padding: 3px 8px; border-radius: var(--radius-sm);
+  }
+  .badge .dot { width: 6px; height: 6px; box-shadow: none; }
+  .badge-success { background: var(--success-bg); color: var(--success); }
+  .badge-success .dot { background: var(--success); }
+  .badge-warning { background: var(--warning-bg); color: var(--warning); }
+  .badge-warning .dot { background: var(--warning); }
+  .badge-danger { background: var(--danger-bg); color: var(--danger); }
+  .badge-danger .dot { background: var(--danger); }
+  .badge-neutral { background: var(--bg-3); color: var(--text-tertiary); }
+  .badge-neutral .dot { background: var(--neutral-dot); }
+
+  .progress-track {
+    width: 100%; max-width: 120px; height: 5px; border-radius: 3px; background: var(--bg-3); overflow: hidden;
+  }
+  .progress-fill { height: 100%; border-radius: 3px; background: var(--accent); transition: width var(--dur-base) var(--ease); }
+
+  .toolbar {
+    display: flex; align-items: center; justify-content: space-between; gap: var(--space-3);
+    margin-bottom: var(--space-4);
+  }
+  .toolbar-left { display: flex; align-items: center; gap: var(--space-2); flex: 1; }
+
+  .search-input {
+    display: flex; align-items: center; gap: var(--space-2);
+    background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--radius-sm);
+    padding: 6px 10px; max-width: 280px; flex: 1;
+    color: var(--text-tertiary);
+    transition: border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
+  }
+  .search-input:focus-within { border-color: var(--accent-border); background: var(--bg-1); }
+  .search-input svg { width: 14px; height: 14px; }
+  .search-input input { border: none; background: transparent; outline: none; color: var(--text-primary); font-size: var(--text-sm); width: 100%; }
+  .search-input input::placeholder { color: var(--text-tertiary); }
+
+  .chip-filter {
+    display: flex; align-items: center; gap: 6px;
+    font-size: var(--text-xs); font-weight: 500; color: var(--text-secondary);
+    padding: 6px 10px; border-radius: var(--radius-sm); border: 1px solid var(--border);
+    background: var(--bg-1); cursor: pointer; transition: all var(--dur-fast) var(--ease);
+  }
+  .chip-filter:hover { border-color: var(--border-strong); }
+  .chip-filter svg { width: 13px; height: 13px; }
+
+  /* ============ FORM ============ */
+  .form-shell { max-width: 640px; }
+  .breadcrumb {
+    display: flex; align-items: center; gap: 6px; font-size: var(--text-xs); color: var(--text-tertiary); margin-bottom: var(--space-3);
+  }
+  .breadcrumb svg { width: 11px; height: 11px; }
+  .breadcrumb a:hover { color: var(--text-primary); }
+  .breadcrumb .current { color: var(--text-secondary); }
+
+  .form-section { padding: var(--space-5) 0; border-bottom: 1px solid var(--border-subtle); }
+  .form-section:first-child { padding-top: 0; }
+  .form-section:last-child { border-bottom: none; }
+  .form-section-title { font-size: var(--text-sm); font-weight: 600; margin-bottom: 2px; }
+  .form-section-desc { font-size: var(--text-xs); color: var(--text-tertiary); margin-bottom: var(--space-4); max-width: 480px; }
+
+  .field { margin-bottom: var(--space-4); }
+  .field:last-child { margin-bottom: 0; }
+  .field-label {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: var(--text-sm); font-weight: 500; margin-bottom: 6px;
+  }
+  .field-label .optional { font-weight: 400; color: var(--text-tertiary); font-size: var(--text-xs); }
+  .field-hint { font-size: var(--text-xs); color: var(--text-tertiary); margin-top: 6px; }
+  .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+
+  .input, .select {
+    width: 100%; padding: 8px 10px; font-size: var(--text-sm); color: var(--text-primary);
+    background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--radius-sm);
+    outline: none; transition: border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
+  }
+  .input::placeholder { color: var(--text-tertiary); }
+  .input:focus, .select:focus { border-color: var(--accent); background: var(--bg-1); box-shadow: 0 0 0 3px var(--accent-bg); }
+  .input-mono { font-family: var(--font-mono); font-size: var(--text-sm); }
+  .input-with-icon { position: relative; }
+  .input-with-icon input { padding-left: 32px; }
+  .input-with-icon svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); width: 15px; height: 15px; color: var(--text-tertiary); }
+
+  .select-wrap { position: relative; }
+  .select { appearance: none; padding-right: 32px; cursor: pointer; }
+  .select-wrap svg { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); width: 14px; height: 14px; color: var(--text-tertiary); pointer-events: none; }
+
+  .toggle-row { display: flex; align-items: center; justify-content: space-between; padding: 10px 0; }
+  .toggle-row + .toggle-row { border-top: 1px solid var(--border-subtle); }
+  .toggle-copy-title { font-size: var(--text-sm); font-weight: 500; }
+  .toggle-copy-desc { font-size: var(--text-xs); color: var(--text-tertiary); margin-top: 2px; max-width: 420px; }
+
+  .switch { position: relative; width: 36px; height: 20px; flex-shrink: 0; }
+  .switch input { opacity: 0; width: 0; height: 0; position: absolute; }
+  .switch-track {
+    position: absolute; inset: 0; background: var(--bg-3); border: 1px solid var(--border-strong); border-radius: 999px;
+    cursor: pointer; transition: background var(--dur-base) var(--ease), border-color var(--dur-base) var(--ease);
+  }
+  .switch-track::before {
+    content: ""; position: absolute; width: 14px; height: 14px; left: 2px; top: 2px;
+    background: var(--text-secondary); border-radius: 50%; transition: transform var(--dur-base) var(--ease), background var(--dur-base) var(--ease);
+  }
+  .switch input:checked + .switch-track { background: var(--accent); border-color: var(--accent); }
+  .switch input:checked + .switch-track::before { transform: translateX(16px); background: #fff; }
+
+  .shared-list { display: flex; flex-direction: column; gap: var(--space-2); }
+  .shared-device {
+    display: flex; align-items: center; gap: var(--space-3);
+    padding: var(--space-3); border: 1px solid var(--border-subtle); border-radius: var(--radius-md);
+    background: var(--bg-2);
+  }
+  .shared-device-info { flex: 1; min-width: 0; }
+  .shared-device-name { font-size: var(--text-sm); font-weight: 500; }
+  .shared-device-id { font-family: var(--font-mono); font-size: 11px; color: var(--text-tertiary); }
+
+  .form-actions {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-top: var(--space-6); padding-top: var(--space-5); border-top: 1px solid var(--border-subtle);
+  }
+  .form-actions-right { display: flex; gap: var(--space-2); }
+
+  /* ============ LOGIN VIEW ============ */
+  .login-screen {
+    display: flex; align-items: center; justify-content: center; min-height: 100vh; min-height: 100dvh;
+    background:
+      radial-gradient(900px 500px at 15% 0%, var(--accent-bg), transparent 60%),
+      var(--bg-0);
+    padding: var(--space-4);
+  }
+  .login-card { width: 100%; max-width: 372px; }
+  .login-brand { display: flex; align-items: center; gap: var(--space-2); justify-content: center; margin-bottom: var(--space-6); }
+  .login-brand-mark {
+    width: 36px; height: 36px; border-radius: 9px;
+    background: linear-gradient(155deg, var(--accent), #8b5bef);
+    display: flex; align-items: center; justify-content: center; box-shadow: var(--shadow-md);
+  }
+  .login-brand-mark svg { width: 20px; height: 20px; color: #fff; }
+  .login-brand-text { font-size: var(--text-lg); font-weight: 650; letter-spacing: -0.02em; }
+
+  .login-panel { padding: var(--space-6); box-shadow: var(--shadow-lg); }
+  .login-title { font-size: var(--text-xl); font-weight: 650; letter-spacing: -0.01em; text-align: center; }
+  .login-sub { font-size: var(--text-sm); color: var(--text-secondary); text-align: center; margin-top: 4px; margin-bottom: var(--space-5); }
+
+  .login-footer { text-align: center; margin-top: var(--space-5); font-size: var(--text-xs); color: var(--text-tertiary); }
+  .login-footer a { color: var(--accent); }
+  .login-footer a:hover { text-decoration: underline; }
+  .theme-toggle-floating {
+    position: fixed; top: var(--space-4); right: var(--space-4);
+  }
+
+  .error-banner {
+    display: flex; align-items: center; gap: var(--space-2);
+    background: var(--danger-bg); color: var(--danger);
+    border: 1px solid var(--danger-border, var(--danger)); border-color: color-mix(in srgb, var(--danger) 35%, transparent);
+    padding: var(--space-3); border-radius: var(--radius-md); font-size: var(--text-sm);
+    margin-bottom: var(--space-4);
+  }
+  .error-banner svg { width: 16px; height: 16px; flex-shrink: 0; }
+
+  /* ============ VIEW SWITCHER (demo only) ============ */
+  .demo-switcher {
+    position: fixed; bottom: var(--space-4); left: 50%; transform: translateX(-50%);
+    display: flex; gap: 2px; background: var(--bg-1); border: 1px solid var(--border);
+    border-radius: 999px; padding: 4px; box-shadow: var(--shadow-lg); z-index: 100;
+  }
+  .demo-switcher button {
+    border: none; background: transparent; color: var(--text-secondary); font-size: 12px; font-weight: 500;
+    padding: 6px 12px; border-radius: 999px; cursor: pointer; transition: all var(--dur-fast) var(--ease);
+  }
+  .demo-switcher button.active { background: var(--accent); color: #fff; }
+  .demo-switcher button:not(.active):hover { background: var(--bg-2); color: var(--text-primary); }
+
+  @media (max-width: 860px) {
+    .app { grid-template-columns: 1fr; }
+    .sidebar { display: none; }
+    .stat-grid { grid-template-columns: repeat(2, 1fr); }
+    .field-row { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ============ LOGIN VIEW ============ -->
+<div class="view active" id="view-login">
+  <div class="login-screen">
+    <button class="icon-btn theme-toggle-floating" onclick="toggleTheme()" aria-label="Toggle theme" title="Toggle theme">
+      <svg id="theme-icon-login" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M2 12h2M20 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4"/></svg>
+    </button>
+    <div class="login-card">
+      <div class="login-brand">
+        <div class="login-brand-mark">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="M15 5l4 4"/></svg>
+        </div>
+        <span class="login-brand-text">SyncthingManager</span>
+      </div>
+
+      <div class="card login-panel">
+        <h1 class="login-title">Welcome back</h1>
+        <p class="login-sub">Sign in to manage your sync instances</p>
+
+        <div class="error-banner">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v5M12 16h.01"/></svg>
+          <span>Incorrect username or password.</span>
+        </div>
+
+        <div class="field">
+          <label class="field-label">Username</label>
+          <div class="input-with-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21a8 8 0 0 0-16 0"/><circle cx="12" cy="7" r="4"/></svg>
+            <input class="input" type="text" value="admin" placeholder="Username">
+          </div>
+        </div>
+        <div class="field">
+          <label class="field-label">
+            Password
+            <a href="#" style="font-weight:500;font-size:12px;color:var(--accent);">Forgot?</a>
+          </label>
+          <div class="input-with-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+            <input class="input" type="password" value="••••••••••" placeholder="Password">
+          </div>
+        </div>
+
+        <div class="toggle-row" style="padding-top:2px;padding-bottom:var(--space-5);">
+          <div class="row-flex" style="gap:8px;">
+            <label class="switch" style="width:32px;height:18px;">
+              <input type="checkbox" checked>
+              <span class="switch-track" style="--_:0;"></span>
+            </label>
+            <span style="font-size:var(--text-sm);color:var(--text-secondary);">Remember this device</span>
+          </div>
+        </div>
+
+        <button class="btn btn-primary" style="width:100%;justify-content:center;padding:9px;" onclick="showView('overview')">
+          Sign in
+        </button>
+      </div>
+
+      <p class="login-footer">Connecting to <code class="cell-mono" style="background:var(--bg-2);padding:2px 6px;border-radius:4px;">127.0.0.1:8384</code> &middot; <a href="#">Change address</a></p>
+    </div>
+  </div>
+</div>
+
+<!-- ============ MAIN APP SHELL ============ -->
+<div class="view" id="view-app">
+  <div class="app">
+
+    <!-- TOPBAR -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand">
+          <div class="brand-mark">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="M15 5l4 4"/></svg>
+          </div>
+          <span>SyncthingManager</span>
+        </div>
+        <div class="global-status">
+          <span class="dot"></span>
+          All instances syncing
+        </div>
+      </div>
+      <div class="topbar-right">
+        <button class="icon-btn" aria-label="Search" title="Search">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+        </button>
+        <button class="icon-btn" aria-label="Notifications" title="Notifications">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
+        </button>
+        <button class="icon-btn" onclick="toggleTheme()" aria-label="Toggle theme" title="Toggle theme">
+          <svg id="theme-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8Z"/></svg>
+        </button>
+        <div class="avatar">AD</div>
+      </div>
+    </header>
+
+    <!-- SIDEBAR -->
+    <nav class="sidebar">
+      <div class="nav-section">
+        <div class="nav-label">Workspace</div>
+        <div class="nav-item active" onclick="showView('overview')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+          Overview
+        </div>
+        <div class="nav-item" onclick="showView('instances')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg>
+          Instances
+          <span class="count">6</span>
+        </div>
+        <div class="nav-item" onclick="showView('edit-folder')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
+          Folders
+          <span class="count">14</span>
+        </div>
+        <div class="nav-item">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6V21a2 2 0 1 1-4 0v-.2a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.6-1H3a2 2 0 1 1 0-4h.2a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.6V3a2 2 0 1 1 4 0v.2a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.6 1H21a2 2 0 1 1 0 4h-.2a1.7 1.7 0 0 0-1.5 1Z"/></svg>
+          Settings
+        </div>
+      </div>
+
+      <div class="nav-section">
+        <div class="nav-label">Monitoring</div>
+        <div class="nav-item">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-4 4"/></svg>
+          Activity
+        </div>
+        <div class="nav-item">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5M4 19h16M8 15l3-4 3 2 4-6"/></svg>
+          Logs
+        </div>
+      </div>
+
+      <div class="sidebar-footer">
+        <span>v1.27.4</span>
+        <span style="color:var(--success);">● connected</span>
+      </div>
+    </nav>
+
+    <!-- MAIN -->
+    <main class="main">
+
+      <!-- ===== OVERVIEW ===== -->
+      <section class="view active" id="view-overview">
+        <div class="page">
+          <div class="page-header">
+            <div>
+              <h1 class="page-title">Overview</h1>
+              <p class="page-sub">Status across all connected Syncthing instances</p>
+            </div>
+            <button class="btn btn-primary">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
+              Add instance
+            </button>
+          </div>
+
+          <div class="stat-grid">
+            <div class="card stat-card">
+              <div class="stat-label">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="12" rx="2"/><path d="M9 20h6M12 16v4"/></svg>
+                Instances online
+              </div>
+              <div class="stat-value">6 / 6</div>
+              <div class="stat-delta up">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+                All reachable
+              </div>
+            </div>
+            <div class="card stat-card">
+              <div class="stat-label">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
+                Folders synced
+              </div>
+              <div class="stat-value">12 / 14</div>
+              <div class="stat-delta" style="color:var(--warning);">2 out of sync</div>
+            </div>
+            <div class="card stat-card">
+              <div class="stat-label">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v6M12 16v6M4.9 4.9l4.2 4.2M14.9 14.9l4.2 4.2M2 12h6M16 12h6M4.9 19.1l4.2-4.2M14.9 9.1l4.2-4.2"/></svg>
+                Transfer rate
+              </div>
+              <div class="stat-value">4.2 MB/s</div>
+              <div class="stat-delta">↓ 3.1 · ↑ 1.1 MB/s</div>
+            </div>
+            <div class="card stat-card">
+              <div class="stat-label">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>
+                Last event
+              </div>
+              <div class="stat-value" style="font-size:var(--text-lg);">2 min ago</div>
+              <div class="stat-delta">Folder "Design Assets" updated</div>
+            </div>
+          </div>
+
+          <div class="card" style="margin-bottom:var(--space-5);">
+            <div class="card-pad" style="border-bottom:1px solid var(--border-subtle);display:flex;align-items:center;justify-content:space-between;">
+              <h2 style="font-size:var(--text-md);font-weight:600;">Instances</h2>
+              <a href="#" onclick="showView('instances');return false;" style="font-size:var(--text-xs);color:var(--accent);">View all →</a>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>Instance</th><th>Address</th><th>Folders</th><th>Transfer</th><th>Status</th></tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><div class="row-flex"><div class="device-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M9 18h6"/></svg></div><span class="cell-primary">workstation-main</span></div></td>
+                    <td class="cell-mono">127.0.0.1:8384</td>
+                    <td>5</td>
+                    <td class="cell-mono">↓ 1.4 MB/s</td>
+                    <td><span class="badge badge-success"><span class="dot"></span>Online</span></td>
+                  </tr>
+                  <tr>
+                    <td><div class="row-flex"><div class="device-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="10" rx="2"/><path d="M6 11v2M10 11v2"/></svg></div><span class="cell-primary">nas-backup-01</span></div></td>
+                    <td class="cell-mono">10.0.0.12:8384</td>
+                    <td>4</td>
+                    <td class="cell-mono">↓ 2.0 MB/s</td>
+                    <td><span class="badge badge-success"><span class="dot"></span>Online</span></td>
+                  </tr>
+                  <tr>
+                    <td><div class="row-flex"><div class="device-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M12 18h.01"/></svg></div><span class="cell-primary">laptop-travel</span></div></td>
+                    <td class="cell-mono">10.0.0.44:8384</td>
+                    <td>3</td>
+                    <td class="cell-mono">Idle</td>
+                    <td><span class="badge badge-warning"><span class="dot"></span>Syncing</span></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card card-pad">
+            <h2 style="font-size:var(--text-md);font-weight:600;margin-bottom:var(--space-4);">Recent activity</h2>
+            <div style="display:flex;flex-direction:column;gap:var(--space-4);">
+              <div class="row-flex" style="align-items:flex-start;gap:var(--space-3);">
+                <div class="device-icon" style="width:26px;height:26px;color:var(--success);background:var(--success-bg);border-color:transparent;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div>
+                <div style="flex:1;">
+                  <p style="font-size:var(--text-sm);"><strong>Design Assets</strong> finished syncing on <strong>workstation-main</strong></p>
+                  <p style="font-size:var(--text-xs);color:var(--text-tertiary);margin-top:2px;">2 minutes ago</p>
+                </div>
+              </div>
+              <div class="row-flex" style="align-items:flex-start;gap:var(--space-3);">
+                <div class="device-icon" style="width:26px;height:26px;color:var(--text-secondary);background:var(--bg-3);border-color:transparent;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/></svg></div>
+                <div style="flex:1;">
+                  <p style="font-size:var(--text-sm);"><strong>nas-backup-01</strong> reconnected</p>
+                  <p style="font-size:var(--text-xs);color:var(--text-tertiary);margin-top:2px;">18 minutes ago</p>
+                </div>
+              </div>
+              <div class="row-flex" style="align-items:flex-start;gap:var(--space-3);">
+                <div class="device-icon" style="width:26px;height:26px;color:var(--warning);background:var(--warning-bg);border-color:transparent;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg></div>
+                <div style="flex:1;">
+                  <p style="font-size:var(--text-sm);"><strong>Shared Docs</strong> has a file conflict needing review</p>
+                  <p style="font-size:var(--text-xs);color:var(--text-tertiary);margin-top:2px;">1 hour ago</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== INSTANCES LIST ===== -->
+      <section class="view" id="view-instances">
+        <div class="page">
+          <div class="page-header">
+            <div>
+              <h1 class="page-title">Instances</h1>
+              <p class="page-sub">6 instances connected across your network</p>
+            </div>
+            <button class="btn btn-primary">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
+              Add instance
+            </button>
+          </div>
+
+          <div class="toolbar">
+            <div class="toolbar-left">
+              <div class="search-input">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+                <input type="text" placeholder="Search instances...">
+              </div>
+              <div class="chip-filter">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
+                Status
+              </div>
+            </div>
+            <button class="btn btn-ghost btn-sm">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 4v5h-5"/></svg>
+              Refresh
+            </button>
+          </div>
+
+          <div class="card">
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>Name</th><th>Address</th><th>Version</th><th>Folders</th><th>Up / Down</th><th>Status</th><th></th></tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><div class="row-flex"><div class="device-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M9 18h6"/></svg></div><div><div class="cell-primary">workstation-main</div><div class="cell-mono" style="font-size:11px;">THISDEV-A1B2C3</div></div></div></td>
+                    <td class="cell-mono">127.0.0.1:8384</td>
+                    <td class="cell-muted">v1.27.4</td>
+                    <td>5</td>
+                    <td class="cell-mono">↑0.3 ↓1.4 MB/s</td>
+                    <td><span class="badge badge-success"><span class="dot"></span>Online</span></td>
+                    <td><button class="icon-btn" style="width:26px;height:26px;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg></button></td>
+                  </tr>
+                  <tr>
+                    <td><div class="row-flex"><div class="device-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="10" rx="2"/><path d="M6 11v2M10 11v2"/></svg></div><div><div class="cell-primary">nas-backup-01</div><div class="cell-mono" style="font-size:11px;">NASDEV-9X8Y7Z</div></div></div></td>
+                    <td class="cell-mono">10.0.0.12:8384</td>
+                    <td class="cell-muted">v1.27.1</td>
+                    <td>4</td>
+                    <td class="cell-mono">↑0.1 ↓2.0 MB/s</td>
+                    <td><span class="badge badge-success"><span class="dot"></span>Online</span></td>
+                    <td><button class="icon-btn" style="width:26px;height:26px;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg></button></td>
+                  </tr>
+                  <tr>
+                    <td><div class="row-flex"><div class="device-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M12 18h.01"/></svg></div><div><div class="cell-primary">laptop-travel</div><div class="cell-mono" style="font-size:11px;">LAPDEV-4D5E6F</div></div></div></td>
+                    <td class="cell-mono">10.0.0.44:8384</td>
+                    <td class="cell-muted">v1.26.0</td>
+                    <td>3</td>
+                    <td class="cell-mono">↑0.9 ↓0.0 MB/s</td>
+                    <td>
+                      <span class="badge badge-warning"><span class="dot"></span>Syncing</span>
+                      <div class="progress-track" style="margin-top:6px;"><div class="progress-fill" style="width:64%;"></div></div>
+                    </td>
+                    <td><button class="icon-btn" style="width:26px;height:26px;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg></button></td>
+                  </tr>
+                  <tr>
+                    <td><div class="row-flex"><div class="device-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 2v4M16 2v4M4 10h16"/></svg></div><div><div class="cell-primary">office-tower</div><div class="cell-mono" style="font-size:11px;">OFCDEV-7G8H9I</div></div></div></td>
+                    <td class="cell-mono">192.168.1.50:8384</td>
+                    <td class="cell-muted">v1.27.4</td>
+                    <td>1</td>
+                    <td class="cell-mono">— —</td>
+                    <td><span class="badge badge-danger"><span class="dot"></span>Disconnected</span></td>
+                    <td><button class="icon-btn" style="width:26px;height:26px;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg></button></td>
+                  </tr>
+                  <tr>
+                    <td><div class="row-flex"><div class="device-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M12 11V7a4 4 0 0 1 8 0"/></svg></div><div><div class="cell-primary">remote-vps</div><div class="cell-mono" style="font-size:11px;">VPSDEV-1J2K3L</div></div></div></td>
+                    <td class="cell-mono">203.0.113.9:8384</td>
+                    <td class="cell-muted">v1.27.4</td>
+                    <td>1</td>
+                    <td class="cell-mono">↑0.0 ↓0.0 MB/s</td>
+                    <td><span class="badge badge-neutral"><span class="dot"></span>Paused</span></td>
+                    <td><button class="icon-btn" style="width:26px;height:26px;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg></button></td>
+                  </tr>
+                  <tr>
+                    <td><div class="row-flex"><div class="device-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2"/></svg></div><div><div class="cell-primary">home-server</div><div class="cell-mono" style="font-size:11px;">HOMDEV-2M3N4O</div></div></div></td>
+                    <td class="cell-mono">10.0.1.5:8384</td>
+                    <td class="cell-muted">v1.27.4</td>
+                    <td>0</td>
+                    <td class="cell-mono">↑0.0 ↓0.0 MB/s</td>
+                    <td><span class="badge badge-success"><span class="dot"></span>Online</span></td>
+                    <td><button class="icon-btn" style="width:26px;height:26px;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg></button></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== EDIT FOLDER FORM ===== -->
+      <section class="view" id="view-edit-folder">
+        <div class="page">
+          <div class="breadcrumb">
+            <a href="#" onclick="showView('instances');return false;">Folders</a>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
+            <span class="current">Design Assets</span>
+          </div>
+
+          <div class="page-header">
+            <div>
+              <h1 class="page-title">Edit folder</h1>
+              <p class="page-sub">Configure sharing, versioning and sync behavior</p>
+            </div>
+            <span class="badge badge-success" style="padding:5px 10px;"><span class="dot"></span>Up to date</span>
+          </div>
+
+          <div class="form-shell">
+            <div class="card card-pad">
+
+              <div class="form-section">
+                <div class="form-section-title">General</div>
+                <div class="form-section-desc">Basic identity and local path for this folder.</div>
+
+                <div class="field">
+                  <label class="field-label">Folder label</label>
+                  <input class="input" type="text" value="Design Assets">
+                </div>
+                <div class="field-row">
+                  <div class="field">
+                    <label class="field-label">Folder ID</label>
+                    <input class="input input-mono" type="text" value="des-assets-4k2p1" disabled style="opacity:0.6;">
+                  </div>
+                  <div class="field">
+                    <label class="field-label">Folder type</label>
+                    <div class="select-wrap">
+                      <select class="select">
+                        <option>Send & Receive</option>
+                        <option>Send Only</option>
+                        <option>Receive Only</option>
+                      </select>
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                    </div>
+                  </div>
+                </div>
+                <div class="field">
+                  <label class="field-label">Folder path</label>
+                  <input class="input input-mono" type="text" value="/home/admin/Projects/design-assets">
+                  <p class="field-hint">Local directory on <strong>workstation-main</strong> that will be kept in sync.</p>
+                </div>
+              </div>
+
+              <div class="form-section">
+                <div class="form-section-title">Shared with</div>
+                <div class="form-section-desc">Devices that will receive updates to this folder.</div>
+
+                <div class="shared-list">
+                  <div class="shared-device">
+                    <div class="device-icon" style="background:var(--bg-1);"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="10" rx="2"/></svg></div>
+                    <div class="shared-device-info">
+                      <div class="shared-device-name">nas-backup-01</div>
+                      <div class="shared-device-id">NASDEV-9X8Y7Z</div>
+                    </div>
+                    <span class="badge badge-success" style="flex-shrink:0;"><span class="dot"></span>Synced</span>
+                    <label class="switch"><input type="checkbox" checked><span class="switch-track"></span></label>
+                  </div>
+                  <div class="shared-device">
+                    <div class="device-icon" style="background:var(--bg-1);"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2"/></svg></div>
+                    <div class="shared-device-info">
+                      <div class="shared-device-name">laptop-travel</div>
+                      <div class="shared-device-id">LAPDEV-4D5E6F</div>
+                    </div>
+                    <span class="badge badge-warning" style="flex-shrink:0;"><span class="dot"></span>64%</span>
+                    <label class="switch"><input type="checkbox" checked><span class="switch-track"></span></label>
+                  </div>
+                  <div class="shared-device" style="opacity:0.55;">
+                    <div class="device-icon" style="background:var(--bg-1);"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3"/></svg></div>
+                    <div class="shared-device-info">
+                      <div class="shared-device-name">office-tower</div>
+                      <div class="shared-device-id">OFCDEV-7G8H9I</div>
+                    </div>
+                    <label class="switch"><input type="checkbox"><span class="switch-track"></span></label>
+                  </div>
+                </div>
+                <button class="btn btn-ghost btn-sm" style="margin-top:var(--space-3);">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
+                  Add device
+                </button>
+              </div>
+
+              <div class="form-section">
+                <div class="form-section-title">File versioning</div>
+                <div class="form-section-desc">Keep a history of changed and deleted files.</div>
+
+                <div class="field">
+                  <label class="field-label">Versioning scheme</label>
+                  <div class="select-wrap">
+                    <select class="select">
+                      <option>Simple File Versioning</option>
+                      <option>Staggered File Versioning</option>
+                      <option>Trash Can Versioning</option>
+                      <option>No Versioning</option>
+                    </select>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                  </div>
+                </div>
+                <div class="field-row">
+                  <div class="field">
+                    <label class="field-label">Keep versions</label>
+                    <input class="input" type="text" value="5">
+                  </div>
+                  <div class="field">
+                    <label class="field-label">Clean up interval <span class="optional">(hours)</span></label>
+                    <input class="input" type="text" value="24">
+                  </div>
+                </div>
+              </div>
+
+              <div class="form-section">
+                <div class="form-section-title">Advanced</div>
+
+                <div class="toggle-row">
+                  <div>
+                    <div class="toggle-copy-title">Ignore permissions</div>
+                    <div class="toggle-copy-desc">Don't sync file permission bits, useful across different OSes.</div>
+                  </div>
+                  <label class="switch"><input type="checkbox"><span class="switch-track"></span></label>
+                </div>
+                <div class="toggle-row">
+                  <div>
+                    <div class="toggle-copy-title">Watch for changes</div>
+                    <div class="toggle-copy-desc">React to filesystem events instead of periodic scanning only.</div>
+                  </div>
+                  <label class="switch"><input type="checkbox" checked><span class="switch-track"></span></label>
+                </div>
+                <div class="toggle-row">
+                  <div>
+                    <div class="toggle-copy-title">Pause folder</div>
+                    <div class="toggle-copy-desc">Temporarily stop syncing without removing the configuration.</div>
+                  </div>
+                  <label class="switch"><input type="checkbox"><span class="switch-track"></span></label>
+                </div>
+              </div>
+
+              <div class="form-actions">
+                <button class="btn btn-danger-ghost">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0-1 14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2L4 6"/></svg>
+                  Remove folder
+                </button>
+                <div class="form-actions-right">
+                  <button class="btn btn-secondary" onclick="showView('instances')">Cancel</button>
+                  <button class="btn btn-primary">Save changes</button>
+                </div>
+              </div>
+
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+</div>
+
+<!-- Demo view switcher (not part of the shipped UI, convenience only) -->
+<div class="demo-switcher">
+  <button class="active" data-target="login" onclick="showView('login')">Login</button>
+  <button data-target="overview" onclick="showView('overview')">Overview</button>
+  <button data-target="instances" onclick="showView('instances')">Instances</button>
+  <button data-target="edit-folder" onclick="showView('edit-folder')">Edit folder</button>
+</div>
+
+<script>
+  function toggleTheme() {
+    const html = document.documentElement;
+    const next = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    html.setAttribute('data-theme', next);
+  }
+
+  function showView(name) {
+    const appViews = ['overview', 'instances', 'edit-folder'];
+    const shellViews = ['login', 'app'];
+
+    if (name === 'login') {
+      document.getElementById('view-login').classList.add('active');
+      document.getElementById('view-app').classList.remove('active');
+    } else {
+      document.getElementById('view-login').classList.remove('active');
+      document.getElementById('view-app').classList.add('active');
+      appViews.forEach(v => {
+        document.getElementById('view-' + v).classList.toggle('active', v === name);
+      });
+      document.querySelectorAll('.sidebar .nav-item').forEach(el => el.classList.remove('active'));
+      const map = { overview: 0, instances: 1, 'edit-folder': 2 };
+      const items = document.querySelectorAll('.sidebar .nav-item');
+      if (items[map[name]]) items[map[name]].classList.add('active');
+    }
+
+    document.querySelectorAll('.demo-switcher button').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.target === name);
+    });
+  }
+</script>
+</body>
+</html>
