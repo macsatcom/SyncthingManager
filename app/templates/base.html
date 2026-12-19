@@ -8,15 +8,18 @@
   <script src="/static/htmx.min.js"></script>
 </head>
 <body>
+  {% from "_icons.html" import icon %}
   <nav class="side">
-    <div class="brand">Syncthing<span>Manager</span></div>
-    <a href="/" class="{{ 'on' if active == 'overview' }}">Overview</a>
-    <a href="/instances" class="{{ 'on' if active == 'instances' }}">Instances</a>
-    <a href="/pending" class="{{ 'on' if active == 'pending' }}">Pending{% set pc = pending_count(request) %}{% if pc %} <span class="badge">{{ pc }}</span>{% endif %}</a>
-    <a href="/errors" class="{{ 'on' if active == 'errors' }}">Errors<span id="err-badge" hx-get="/errors/badge" hx-trigger="load, refresh from:body" hx-swap="innerHTML"></span></a>
-    <a href="/notifications" class="{{ 'on' if active == 'notifications' }}">Notifications</a>
-    <a href="/wizard" class="{{ 'on' if active == 'wizard' }}">New share</a>
-    {% if request.app.state.settings.password %}<form class="logout" method="post" action="/logout"><button class="btn" type="submit">Sign out</button></form>{% endif %}
+    <div class="brand"><span class="brand-mark">{{ icon("sync") }}</span>Syncthing<span>Manager</span></div>
+    <div class="nav-label">Monitor</div>
+    <a href="/" class="{{ 'on' if active == 'overview' }}">{{ icon("overview") }}Overview</a>
+    <a href="/instances" class="{{ 'on' if active == 'instances' }}">{{ icon("instances") }}Instances</a>
+    <a href="/pending" class="{{ 'on' if active == 'pending' }}">{{ icon("pending") }}Pending{% set pc = pending_count(request) %}{% if pc %} <span class="badge">{{ pc }}</span>{% endif %}</a>
+    <a href="/errors" class="{{ 'on' if active == 'errors' }}">{{ icon("errors") }}Errors<span id="err-badge" hx-get="/errors/badge" hx-trigger="load, refresh from:body" hx-swap="innerHTML"></span></a>
+    <a href="/notifications" class="{{ 'on' if active == 'notifications' }}">{{ icon("bell") }}Notifications</a>
+    <div class="nav-label">Actions</div>
+    <a href="/wizard" class="{{ 'on' if active == 'wizard' }}">{{ icon("plus") }}New share</a>
+    {% if request.app.state.settings.password %}<form class="logout" method="post" action="/logout"><button class="btn" type="submit">{{ icon("logout") }}Sign out</button></form>{% endif %}
     <div class="version muted small">v{{ request.app.version }}</div>
   </nav>
   <main>{% block content %}{% endblock %}</main>

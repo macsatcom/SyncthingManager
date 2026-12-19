@@ -1,5 +1,5 @@
 {% if error %}<p class="err">{{ error }}</p>{% endif %}
-{% if not rows %}<p class="muted">No instances yet. <a href="/instances/new">Add one</a>.</p>{% endif %}
+{% if not rows %}<p class="empty">No instances yet. <a href="/instances/new">Add one</a>.</p>{% endif %}
 <div class="cards">
 {% for r in rows %}{% set st = r.st %}
   <div class="card inst">

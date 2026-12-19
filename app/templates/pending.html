@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Pending · SyncthingManager{% endblock %}
 {% block content %}
-<header class="page-head"><h1>Pending</h1></header>
+<header class="page-head"><div><h1>Pending</h1><p class="page-sub">Devices and folders waiting for your approval</p></div></header>
 {% if flash %}<p class="flash">{{ flash }}</p>{% endif %}
 {% if error %}<p class="err">{{ error }}</p>{% endif %}
 {% for g in groups %}

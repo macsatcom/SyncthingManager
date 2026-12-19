@@ -2,11 +2,11 @@
 {% block title %}Instances · SyncthingManager{% endblock %}
 {% block content %}
 <header class="page-head">
-  <h1>Instances</h1>
+  <div><h1>Instances</h1><p class="page-sub">Syncthing instances managed by this dashboard</p></div>
   <a class="btn primary" href="/instances/new">Add instance</a>
 </header>
 {% if not rows %}
-<p class="muted">No instances yet. Add your first Syncthing instance to get started.</p>
+<p class="empty">No instances yet. Add your first Syncthing instance to get started.</p>
 {% else %}
 <table>
   <thead><tr><th>Name</th><th>Status</th><th>Version</th><th>Device</th><th>Uptime</th><th></th></tr></thead>

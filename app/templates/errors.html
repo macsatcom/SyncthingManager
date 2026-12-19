@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Errors · SyncthingManager{% endblock %}
 {% block content %}
-<header class="page-head"><h1>Errors</h1></header>
+<header class="page-head"><div><h1>Errors</h1><p class="page-sub">Problems reported by your instances</p></div></header>
 <section id="errors-list" hx-get="/errors/fragment" hx-trigger="refresh from:body" hx-swap="innerHTML" hx-sync="this:drop"
   hx-on:htmx:before-request="if (event.detail.elt === this && this.querySelector('details[open]')) event.preventDefault()">
 {% include "errors_list.html" %}

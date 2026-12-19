@@ -1,4 +1,4 @@
-{% if not rows %}<p class="muted">No folders.</p>{% else %}
+{% if not rows %}<p class="empty">No folders.</p>{% else %}
 <table class="matrix">
   <thead><tr><th>Folder</th>{% for n in nodes %}<th>{{ n.name }}{% if not n.managed %} <span class="muted">(ext)</span>{% endif %}</th>{% endfor %}</tr></thead>
   <tbody>

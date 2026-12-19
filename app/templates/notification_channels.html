@@ -4,7 +4,7 @@
 <header class="page-head row between"><h1>Notification channels</h1><a class="btn" href="/notifications/settings">Back to settings</a></header>
 <p class="row">Add:
   {% for k, label in kinds.items() %}<a class="btn" href="/notifications/channels/new?kind={{ k }}">{{ label }}</a>{% endfor %}</p>
-{% if not channels %}<p class="muted">No channels yet. The UI feed is always available.</p>{% else %}
+{% if not channels %}<p class="empty">No channels yet. The UI feed is always available.</p>{% else %}
 <table class="table">
   <thead><tr><th>Name</th><th>Kind</th><th>URL</th><th>Enabled</th><th></th></tr></thead>
   <tbody>

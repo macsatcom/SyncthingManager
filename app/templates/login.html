@@ -7,8 +7,11 @@
   <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
+  {% from "_icons.html" import icon %}
   <form class="login card" method="post" action="/login">
-    <h1 class="brand">Syncthing<span>Manager</span></h1>
+    <div class="brand"><span class="brand-mark">{{ icon("sync") }}</span>Syncthing<span>Manager</span></div>
+    <h1>Welcome back</h1>
+    <p class="sub">Sign in to manage your Syncthing instances</p>
     {% if error %}<p class="err" role="alert">{{ error }}</p>{% endif %}
     <label for="password">Password</label>
     <input id="password" name="password" type="password" autocomplete="current-password" autofocus required>
