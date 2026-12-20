@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 – 2026-12-20
 
 - New MQTT notification channel: publishes each notification as JSON to a topic (optional TLS, username/password, QoS 0/1).
 - New Kafka notification channel: JSON per notification keyed by issue; PLAINTEXT, TLS and SASL (PLAIN, SCRAM-SHA-256/512) with optional custom CA.

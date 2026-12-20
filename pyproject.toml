@@ -1,6 +1,6 @@
 [project]
 name = "syncthing-manager"
-version = "1.1.0"
+version = "1.2.0"
 requires-python = ">=3.12"
 license = "AGPL-3.0-only"
 dependencies = ["fastapi", "uvicorn[standard]", "httpx", "jinja2", "python-multipart", "sse-starlette", "apprise~=2.4", "paho-mqtt~=2.1", "aiokafka~=0.15"]
