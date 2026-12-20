@@ -6,6 +6,6 @@ from typing import Literal
 class ChannelDef:
     id: int | None
     name: str
-    kind: Literal["telegram", "signal", "apprise", "sms_gateway", "mqtt"]
+    kind: Literal["telegram", "signal", "apprise", "sms_gateway", "mqtt", "kafka"]
     url: str
     enabled: bool = True

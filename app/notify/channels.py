@@ -1,17 +1,20 @@
 import asyncio
+import base64
 import json
 import logging
 import re
+import ssl
 import threading
 import uuid
 from datetime import datetime
 from dataclasses import replace
 from typing import Protocol
-from urllib.parse import parse_qs, quote, unquote, urlsplit
+from urllib.parse import parse_qs, quote, unquote, urlencode, urlsplit
 
 import apprise
 import httpx
 import paho.mqtt.client as mqtt
+from aiokafka import AIOKafkaProducer
 
 from app.notify.channels_def import ChannelDef  # noqa: F401
 from app.notify.engine import Notification, format_duration
@@ -75,12 +78,49 @@ def mqtt_parse(url: str) -> dict:
             "qos": parse_qs(u.query).get("qos", ["0"])[0]}
 
 
+KAFKA_SECURITY = ("plaintext", "ssl", "sasl_plaintext", "sasl_ssl")
+KAFKA_MECHANISMS = ("PLAIN", "SCRAM-SHA-256", "SCRAM-SHA-512")
+
+
+def kafka_url(servers: list[str], topic: str, security: str, mechanism: str, user: str, password: str,
+              ca: str) -> str:
+    sasl = security.startswith("sasl")
+    auth = f"{quote(user, safe='')}:{quote(password, safe='')}@" if sasl else ""
+    q = {"security": security}
+    if sasl:
+        q["mechanism"] = mechanism
+    if ca and security.endswith("ssl"):
+        q["ca"] = base64.urlsafe_b64encode(ca.encode()).decode()
+    return f"kafka://{auth}{','.join(servers)}/{quote(topic, safe='')}?{urlencode(q)}"
+
+
+def _kafka_split(url: str) -> dict:
+    rest = url.split("://", 1)[1]
+    netloc, _, tail = rest.partition("/")
+    path, _, query = tail.partition("?")
+    userinfo, _, hosts = netloc.rpartition("@")
+    user, _, password = userinfo.partition(":")
+    q = {k: v[0] for k, v in parse_qs(query).items()}
+    ca = base64.urlsafe_b64decode(q["ca"]).decode() if q.get("ca") else ""
+    return {"servers": hosts.split(","), "topic": unquote(path), "security": q.get("security", "plaintext"),
+            "mechanism": q.get("mechanism", ""), "user": unquote(user), "password": unquote(password), "ca": ca}
+
+
+def kafka_parse(url: str) -> dict:
+    d = _kafka_split(url)
+    return {"servers": ", ".join(d["servers"]), "topic": d["topic"], "security": d["security"],
+            "mechanism": d["mechanism"], "user": d["user"], "ca": d["ca"]}
+
+
 def mask_url(url: str) -> str:
     """Keep scheme and a short hint; hide token/number/credential parts."""
     m = re.match(r"^([A-Za-z][A-Za-z0-9+.-]*)://(.*)$", url)
     if not m:
         return "***"
     scheme, rest = m.groups()
+    if scheme == "kafka":
+        d = _kafka_split(url)
+        return f"kafka://{','.join(d['servers'])}/{d['topic']} ({d['security']})"
     if scheme in ("mqtt", "mqtts"):
         u = urlsplit(url)
         return f"{scheme}://{u.hostname}:{u.port}{u.path}"
@@ -203,6 +243,12 @@ def mqtt_payload(n: Notification) -> dict:
             "duration_s": n.duration_s}
 
 
+def _test_payload() -> dict:
+    return {"time": datetime.now().astimezone().isoformat(), "type": "test", "severity": "info", "instance": None,
+            "folder": None, "title": "Test from SyncthingManager", "text": "", "resolved": False, "reminder": False,
+            "duration_s": None}
+
+
 class MqttRefused(RuntimeError):
     pass
 
@@ -256,9 +302,7 @@ class MqttChannel:
             raise RuntimeError(f"MQTT delivery failed for {self.name} ({type(e).__name__})") from None
 
     async def test(self) -> tuple[bool, str]:
-        payload = {"time": datetime.now().astimezone().isoformat(), "type": "test", "severity": "info",
-                   "instance": None, "folder": None, "title": "Test from SyncthingManager", "text": "",
-                   "resolved": False, "reminder": False, "duration_s": None}
+        payload = _test_payload()
         try:
             await self._publish(payload)
             return True, f"Published to {self.topic}"
@@ -270,7 +314,70 @@ class MqttChannel:
             return False, f"Error: {type(e).__name__}"
 
 
+def _kafka_ssl_context(ca: str) -> ssl.SSLContext:
+    ctx = ssl.create_default_context()
+    if ca:
+        ctx.load_verify_locations(cadata=ca)
+    return ctx
+
+
+class KafkaChannel:
+    def __init__(self, name: str, url: str, timeout: float = 15):
+        self.name, self.timeout = name, timeout
+        self.cfg = _kafka_split(url)
+        self.topic = self.cfg["topic"]
+
+    def _producer(self) -> AIOKafkaProducer:
+        c, ms = self.cfg, int(self.timeout * 1000)
+        kw = {"bootstrap_servers": c["servers"], "client_id": "syncthingmanager",
+              "security_protocol": c["security"].upper(), "request_timeout_ms": ms, "acks": "all"}
+        if c["security"].endswith("ssl"):
+            kw["ssl_context"] = _kafka_ssl_context(c["ca"])
+        if c["security"].startswith("sasl"):
+            kw.update(sasl_mechanism=c["mechanism"], sasl_plain_username=c["user"],
+                      sasl_plain_password=c["password"])
+        return AIOKafkaProducer(**kw)
+
+    async def _publish(self, payload: dict, key: str) -> None:
+        p = self._producer()
+        try:
+            try:
+                await asyncio.wait_for(p.start(), self.timeout)
+            except Exception as e:
+                raise _KafkaConnect(type(e).__name__) from None
+            await asyncio.wait_for(
+                p.send_and_wait(self.topic, value=json.dumps(payload).encode(), key=key.encode()), self.timeout)
+        finally:
+            try:
+                await asyncio.wait_for(p.stop(), 5)
+            except Exception:
+                pass
+
+    async def send(self, n: Notification) -> None:
+        try:
+            await self._publish(mqtt_payload(n), n.key)
+        except Exception as e:
+            kind = str(e) if isinstance(e, _KafkaConnect) else type(e).__name__
+            raise RuntimeError(f"Kafka delivery failed for {self.name} ({kind})") from None
+
+    async def test(self) -> tuple[bool, str]:
+        payload = _test_payload()
+        try:
+            await self._publish(payload, "test")
+            return True, f"Published to {self.topic}"
+        except _KafkaConnect as e:
+            return False, f"Could not connect or authenticate ({e})"
+        except Exception as e:
+            return False, f"Could not publish to {self.topic} ({type(e).__name__})"
+
+
+class _KafkaConnect(Exception):
+    pass
+
+
 def make_channel(c: ChannelDef):
+    if c.kind == "kafka":
+        return KafkaChannel(c.name, c.url)
     if c.kind == "mqtt":
         return MqttChannel(c.name, c.url)
     if c.kind == "sms_gateway":

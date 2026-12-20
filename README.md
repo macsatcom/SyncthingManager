@@ -26,7 +26,7 @@
 - **New share wizard** – share a folder between two or more devices in one step; paths are suggested per machine.
 - **Errors** – one list of everything that needs attention: unreachable instances, folder errors, failing items,
   discovery/listener problems, missing GUI passwords.
-- **Notifications** – a built-in feed plus Telegram, Signal, SMS, MQTT or any [Apprise](https://github.com/caronc/apprise/wiki)
+- **Notifications** – a built-in feed plus Telegram, Signal, SMS, MQTT, Kafka or any [Apprise](https://github.com/caronc/apprise/wiki)
   target, with per-type delays, reminders, hourly caps and "resolved" messages that say how long the problem lasted.
 - Light and dark theme (follows your system), works on small screens.
 
@@ -185,6 +185,22 @@ to that topic as JSON, without the retain flag:
 
 `resolved` messages carry `duration_s`, how many seconds the problem lasted. **Test** connects and publishes a message
 with `"type": "test"`.
+
+**Kafka** – add a *Kafka* channel with the bootstrap servers (`host:port`, comma separated) and a topic (default
+`syncthingmanager.notifications`). Each notification is sent as the same JSON as MQTT, keyed by the issue (e.g.
+`instance_unreachable:1`) so all events about one problem land on the same partition, in order. Security options:
+
+| Setting | Use for |
+|---|---|
+| None (`PLAINTEXT`) | A broker on your own network without login |
+| TLS (`SSL`) | Encrypted, no login |
+| SASL over TLS (`SASL_SSL`) | Confluent Cloud, Aiven, Redpanda Cloud, Amazon MSK with SCRAM, most hosted Kafka |
+| SASL without TLS (`SASL_PLAINTEXT`) | Login on a trusted network |
+
+SASL mechanisms: `PLAIN` (Confluent Cloud: API key as username, API secret as password), `SCRAM-SHA-256` and
+`SCRAM-SHA-512` (Aiven, Amazon MSK). For brokers with a private CA (e.g. Aiven), paste the CA certificate in PEM form.
+Amazon MSK's IAM login and Kerberos aren't supported. The topic must exist unless the broker creates topics
+automatically. **Test** sends a message with `"type": "test"` and key `test`.
 
 **Anything else** – add a *Custom* channel with any [Apprise URL](https://github.com/caronc/apprise/wiki).
 

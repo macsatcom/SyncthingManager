@@ -7,8 +7,8 @@ import apprise
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from app.notify.channels import (ChannelDef, make_channel, mask_url, mqtt_parse, mqtt_url, signal_url, sms_parse,
-                                 sms_url, telegram_url)
+from app.notify.channels import (KAFKA_MECHANISMS, KAFKA_SECURITY, ChannelDef, _kafka_split, kafka_parse, kafka_url, make_channel,
+                                 mask_url, mqtt_parse, mqtt_url, signal_url, sms_parse, sms_url, telegram_url)
 
 from app.notify.types import DEFAULT_HOURLY_CAP, DEFAULT_RESOLVE_AFTER_S, TYPES
 from app.notify.runner import channel_keys
@@ -113,8 +113,10 @@ TG_TOKEN = re.compile(r"^\d+:[A-Za-z0-9_-]+$")
 PHONE = re.compile(r"^\+\d{6,15}$")
 TG_CHAT = re.compile(r"^(-?\d+|@\w+)(:\d+)?$")
 MQTT_HOST = re.compile(r"^[A-Za-z0-9.-]+$")
+KAFKA_SERVER = re.compile(r"^[A-Za-z0-9.-]+:(\d{1,5})$")
+KAFKA_TOPIC = re.compile(r"^[A-Za-z0-9._-]{1,249}$")
 SIGNAL_GROUP = re.compile(r"^(group\.)?[a-z0-9_=-]+$", re.I)
-KINDS = {"telegram": "Telegram", "signal": "Signal", "sms_gateway": "SMS gateway", "mqtt": "MQTT", "apprise": "Custom (Apprise URL)"}
+KINDS = {"telegram": "Telegram", "signal": "Signal", "sms_gateway": "SMS gateway", "mqtt": "MQTT", "kafka": "Kafka", "apprise": "Custom (Apprise URL)"}
 
 
 @router.get("/notifications/channels", response_class=HTMLResponse)
@@ -139,10 +141,15 @@ def _prefill(ch: ChannelDef | None) -> dict:
         return sms_parse(ch.url)
     if ch.kind == "mqtt":
         return mqtt_parse(ch.url)
+    if ch.kind == "kafka":
+        d = kafka_parse(ch.url)
+        d["has_ca"] = bool(d.pop("ca"))
+        return d
     return {}
 
 
-FIELDS = ("chat_id", "api", "from_no", "to", "host", "port", "tls", "user", "topic", "qos")
+FIELDS = ("chat_id", "api", "from_no", "to", "host", "port", "tls", "user", "topic", "qos", "servers", "security",
+          "mechanism")
 
 
 def _build(kind: str, form, old: ChannelDef | None) -> tuple[str | None, list[str], dict]:
@@ -195,6 +202,35 @@ def _build(kind: str, form, old: ChannelDef | None) -> tuple[str | None, list[st
             errors.append("Recipients need one or more numbers like +4512345678, one per line.")
         if not errors:
             url = sms_url(f"{api.scheme}://{api.netloc}", key, to)
+    elif kind == "kafka":
+        servers = [x.strip() for x in vals["servers"].split(",") if x.strip()]
+        ok = lambda x: (m := KAFKA_SERVER.match(x)) and 0 < int(m.group(1)) < 65536  # noqa: E731
+        if not servers or not all(ok(x) for x in servers):
+            errors.append("Bootstrap servers must be host:port, separated by commas.")
+        if not KAFKA_TOPIC.match(vals["topic"]):
+            errors.append("Topic is required: letters, digits, '.', '_' and '-' only (max 249).")
+        sec = vals["security"]
+        if sec not in KAFKA_SECURITY:
+            errors.append("Choose a security protocol.")
+        old_cfg = _kafka_split(old.url) if old and old.kind == "kafka" else None
+        user, password = vals["user"], str(form.get("password") or "")
+        if sec.startswith("sasl"):
+            if vals["mechanism"] not in KAFKA_MECHANISMS:
+                errors.append("Choose a SASL mechanism.")
+            if not user:
+                errors.append("Username is required for SASL.")
+            if not password and old_cfg and old_cfg["user"] == user:
+                password = old_cfg["password"]
+            if not password:
+                errors.append("Password is required for SASL.")
+        ca = str(form.get("ca") or "").strip()
+        if ca and "-----BEGIN CERTIFICATE-----" not in ca:
+            errors.append("CA certificate must be PEM (-----BEGIN CERTIFICATE-----).")
+        if not ca and old_cfg and not form.get("clear_ca"):
+            ca = old_cfg["ca"]
+        if not errors:
+            url = kafka_url(servers, vals["topic"], sec, vals["mechanism"], user, password, ca + "\n" if ca and not
+                            ca.endswith("\n") else ca)
     elif kind == "mqtt":
         if not MQTT_HOST.match(vals["host"]):
             errors.append("Broker host is required (name or IP address).")

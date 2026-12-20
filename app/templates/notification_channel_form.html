@@ -16,6 +16,20 @@
   <p><label>Gateway URL <input name="api" value="{{ pre.api or 'http://127.0.0.1:8007' }}" required></label></p>
   <p><label>API key <input type="password" name="key" autocomplete="off" {{ '' if ch else 'required' }} placeholder="{{ 'unchanged — leave blank to keep' if ch else 'key from gateway API_KEYS' }}"></label></p>
   <p><label>Recipients (one per line) <textarea name="to" rows="3" required placeholder="+4512345678">{{ pre.to }}</textarea></label></p>
+  {% elif kind == "kafka" %}
+  <p><label>Bootstrap servers <input name="servers" value="{{ pre.servers }}" required placeholder="broker1:9092, broker2:9092"></label></p>
+  <p><label>Topic <input name="topic" value="{{ pre.topic or 'syncthingmanager.notifications' }}" required>
+    <small class="muted">Each notification is sent as JSON, keyed by the issue so related events stay in order.</small></label></p>
+  <p><label>Security <select name="security">{% for v, l in [("plaintext", "None (PLAINTEXT)"), ("ssl", "TLS (SSL)"), ("sasl_plaintext", "SASL without TLS (SASL_PLAINTEXT)"), ("sasl_ssl", "SASL over TLS (SASL_SSL) – Confluent Cloud, Aiven, MSK")] %}<option value="{{ v }}" {{ 'selected' if (pre.security or 'plaintext') == v }}>{{ l }}</option>{% endfor %}</select></label></p>
+  <fieldset><legend>SASL login</legend>
+    <p class="small muted">Only used with the SASL security options.</p>
+    <label>Mechanism <select name="mechanism">{% for m in ("PLAIN", "SCRAM-SHA-256", "SCRAM-SHA-512") %}<option {{ 'selected' if (pre.mechanism or 'PLAIN') == m }}>{{ m }}</option>{% endfor %}</select></label>
+    <label>Username <input name="user" value="{{ pre.user }}" autocomplete="off" placeholder="user or API key"></label>
+    <label>Password <input type="password" name="password" autocomplete="off" placeholder="{{ 'unchanged — leave blank to keep' if ch else 'password or API secret' }}"></label>
+  </fieldset>
+  <p><label>CA certificate (optional) <textarea name="ca" rows="4" class="mono" placeholder="-----BEGIN CERTIFICATE-----&#10;… only needed for brokers with a private CA (e.g. Aiven) …"></textarea>
+    {% if pre.has_ca %}<small class="muted">A custom CA certificate is set; leave blank to keep it.</small>{% endif %}</label></p>
+  {% if pre.has_ca %}<p><label class="check"><input type="checkbox" name="clear_ca"> Remove the custom CA certificate</label></p>{% endif %}
   {% elif kind == "mqtt" %}
   <p><label>Broker host <input name="host" value="{{ pre.host }}" required placeholder="broker.lan or 192.168.1.10"></label></p>
   <p><label>Port <input name="port" type="number" min="1" max="65535" value="{{ pre.port or '1883' }}" required>
